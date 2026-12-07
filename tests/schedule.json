@@ -1,0 +1,5 @@
+["table",
+ ["Class",          "Mo",          "Tu",         "We",          "Th",         "Fr"],
+ [["text", "Math"], ["text", "X"], ["text", "" ], ["text", "X"], ["text", "" ], ["text", "X"]],
+ [["text", "Chem"], ["text", "" ], ["text", "X"], ["text", "" ], ["text", "X"], ["text", "" ]],
+ [["text", "Eng" ], ["text", "X"], ["text", "" ], ["text", "X"], ["text", "" ], ["text", " "]]]
