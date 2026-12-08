@@ -5,54 +5,71 @@ module Main (main) where
 
 import Layoutz
 import Text.JSON
+import Control.Exception
 
--- Pattern DSL to make this all a bit less tedious.
+-- * Pattern DSL to make this all a bit less tedious. *************************
+
+-- | Shorthand for a null value
 pattern Null :: JSValue
 pattern Null <- JSNull
 
+-- | Shorthand match for an expected floating point number
 pattern F :: Double -> JSValue
 pattern F x <- JSRational True (fromRational -> x)
 
+-- | Shorthand match for an expected integer
 pattern I :: Integer -> JSValue
 pattern I x <- JSRational False (round -> x)
 
+-- | Shorthand match for an arbitrary rational
 pattern R :: Rational -> JSValue
 pattern R x <- JSRational False x
 
+-- | Shorthand match for expected boolean
 pattern B :: Bool -> JSValue
 pattern B b <- JSBool b
 
+-- | Shorthand match for expected string
 pattern S :: String -> JSValue
 pattern S s <- JSString (fromJSString -> s)
 
+-- | Shorthand match for an expected array
 pattern A :: [JSValue] -> JSValue
 pattern A a <- JSArray a
 
+-- | Shorthand match for a prefix "function", i.e. abusing JSON lists
+-- as S-expressions.
 pattern Fn :: String -> [JSValue] -> JSValue
 pattern Fn fn args <- A (S fn : args)
 
+-- | Shorthand match for a unary "function".
 pattern Un :: String -> JSValue -> JSValue
 pattern Un fn arg <- Fn fn [arg]
 
+-- | Shorthand match for a binary "function".
 pattern Bn :: String -> JSValue -> JSValue -> JSValue
 pattern Bn fn a1 a2 <- Fn fn [a1, a2]
 
+-- | try to extract a list of strings from aribtrary JSON
 strList :: [JSValue] -> [String]
 strList []  = []
 strList ((S h) : t) = h : (strList t)
 strList err = error $ "Not A List of Strings: " ++ show err
 
+-- | Try to extract a 2D grid of view from arbitrary JSON.
 grid :: [JSValue] -> [[View m]]
 grid []          = []
 grid (A row : t) = (eval <$> row) : grid t
 grid err         = error $ "Not a List of Views"
+
+-- * Content ******************************************************************
 
 -- | Evaluate JSON to a View.
 --
 -- I could call it `render`, but this would collide with
 -- Layoutz.Render.
 eval :: JSValue -> View m
-eval (TextP val)                   = text val
+eval (Un "text" (S val))           = text val
 eval (Fn "br" [])                  = br
 eval (Fn "vstack" elts)            = vstack    $ eval <$> elts
 eval (Fn "row" elts)               = vstack    $ eval <$> elts
@@ -62,11 +79,108 @@ eval (Bn "statusCard" (S l) (S c)) = statusCard l c
 eval (Fn "ul" elts)                = ul        $ eval <$> elts
 eval (Fn "ol" elts)                = ol        $ eval <$> elts
 eval (Fn "table" (A h : rows))     = table (strList h) (grid rows)
+eval bad                           = banner [text "Not Implemented", display bad]
+-- section
+-- kv
+-- tree
+-- leaf
+-- branch
+-- Tree(..)
+-- hr
+-- vr
+-- inlineBar
+-- chart
+
+-- ** Attributes
+
+-- fg
+-- Color(..)
+-- styleBold
+-- styleDim
+-- styleItalic
+-- styleUnderline
+-- styleBlink
+-- styleReverse
+-- styleHidden
+-- styleStrikethrough
+-- border
+-- Border(..)
+-- gap
+-- glyph
+-- size
+-- accent
+-- ellipsis
+-- underline
+-- center
+-- centerIn
+-- pad
+-- margin
+-- clip
+-- fill
+-- sized
+-- overlay
+-- fixedWidth
+-- fixedHeight
+-- alignLeft
+-- alignRight
+-- alignCenter
+-- justify
+-- wrap
+-- (&)
+
+-- ** Events
+
+-- onClick
+-- onScroll
+-- onKey
+-- button
+-- focusable
+-- focusStyle
+-- clickAt
+-- scrollAt
+-- pressKey
+-- focusOrder
+
+-- ** Widgets
+
+-- Viewport
+-- viewport
+-- viewportTop
+-- viewportBottom
+-- SelectList
+-- selectList
+-- selectListOf
+-- selectedItem
+
+-- ** Spinners
+
+-- spinner
+-- SpinnerStyle(..)
+
+-- ** Plots
+
+-- plotSparkline
+-- Series(..)
+-- plotLine
+-- Slice(..)
+-- plotPie
+-- BarItem(..)
+-- plotBar
+-- StackedBarGroup(..)
+-- plotStackedBar
+-- HeatmapData(..)
+-- plotHeatmap
+-- plotHeatmap'
+
+-- ** Kitty graphics
+
+-- KittyImage(..)
+-- kittyImage
+-- kittyRGB
+-- kittyRGBA
+-- kittyImageFile
 
 -- | Decode json from text.
---
--- I could call it `render`, but this would collide with
--- Layoutz.Render.
 decodeFrame :: String -> View m
 decodeFrame encoded = case decodeStrict encoded of
   Ok frame -> eval frame
@@ -75,7 +189,73 @@ decodeFrame encoded = case decodeStrict encoded of
     , text err
     ]
 
+-- * App Mode *****************************************************************
+
+-- ** Terminal input
+
+-- Input(..)
+-- MouseEvent(..)
+-- parseInput
+-- Cmd
+-- cmdNone
+-- cmdFire
+-- cmdTask
+-- cmdAfterMs
+-- cmdQuit
+-- cmdFocus
+-- executeCmd
+-- Sub
+-- subNone
+-- subKeyPress
+-- subEveryMs
+-- subAnimationFrame
+-- subFocus
+
+-- ** Apps
+
+-- LayoutzApp(..)
+-- sandbox
+-- run
+-- runApp
+-- runInline
+-- Options(..)
+-- defaultOptions
+-- AppAlignment(..)
+-- Key(..)
+
+-- ** Progress loaders ********************************************************
+
+-- LoaderStyle(..)
+-- loaderBlocks
+-- loaderBar
+-- loaderAscii
+-- loaderDots
+-- loaderLine
+-- loaderPipes
+-- loaderStyles
+-- loader
+-- loaderStyled
+-- loaderStream
+-- loaderStreamStyled
+
+-- * Prompts ******************************************************************
+
+-- askInput
+-- askConfirm
+-- askChoose
+-- askChooseMany
+-- askSpin
+-- askWrite
+-- askFilter
+-- askFile
+-- askPager
+
+-- | In this mode, reads expressions from STDIN and renders each sequentially
 main :: IO ()
 main = do
-  frame <- getLine
-  putStrLn $ render $ decodeFrame frame
+  result :: Either IOException String <- try getLine
+  case result of
+    Left  _ -> return ()
+    Right frame -> do
+      putStrLn $ render $ decodeFrame frame
+      main
