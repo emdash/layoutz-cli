@@ -100,19 +100,16 @@ eval (Fn "chart" points)           = chart $ lvalue <$> points
 
 -- ** Attributes
 
--- fg
--- Color(..)
--- styleBold
--- styleDim
--- styleItalic
--- styleUnderline
--- styleBlink
--- styleReverse
--- styleHidden
--- styleStrikethrough
--- border
--- Border(..)
 -- gap
+eval (Un "styleBold"          view) = styleBold           $ eval view
+eval (Un "styleDim"           view) = styleDim            $ eval view
+eval (Un "styleItalic"        view) = styleItalic         $ eval view
+eval (Un "styleUnderline"     view) = styleUnderline      $ eval view
+eval (Un "styleBlink"         view) = styleBlink          $ eval view
+eval (Un "styleReverse"       view) = styleReverse        $ eval view
+eval (Un "styleHiden"         view) = styleHidden         $ eval view
+eval (Un "styleStrikethrough" view) = styleStrikethrough  $ eval view
+
 -- glyph
 -- size
 -- accent
