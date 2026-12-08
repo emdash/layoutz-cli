@@ -3,6 +3,7 @@
 
 module Main (main) where
 
+import GHC.Num(integerToInt)
 import Layoutz
 import Text.JSON
 import Control.Exception
@@ -18,8 +19,8 @@ pattern F :: Double -> JSValue
 pattern F x <- JSRational True (fromRational -> x)
 
 -- | Shorthand match for an expected integer
-pattern I :: Integer -> JSValue
-pattern I x <- JSRational False (round -> x)
+pattern I :: Int -> JSValue
+pattern I x <- JSRational False (integerToInt . round -> x)
 
 -- | Shorthand match for an arbitrary rational
 pattern R :: Rational -> JSValue
@@ -54,7 +55,7 @@ pattern Bn fn a1 a2 <- Fn fn [a1, a2]
 strList :: [JSValue] -> [String]
 strList []  = []
 strList ((S h) : t) = h : (strList t)
-strList err = error $ "Not A List of Strings: " ++ show err
+strList err = error $ "Not A List of Strings: " ++ encode err
 
 -- | Try to extract a 2D grid of view from arbitrary JSON.
 grid :: [JSValue] -> [[View m]]
@@ -75,6 +76,23 @@ lvalue (A [S l, F v]) = (l, v)
 treeval :: JSValue -> Tree
 treeval (Fn "leaf"   [S name])          = leaf name
 treeval (Fn "branch" (S name : forest)) = branch name $ treeval <$> forest
+
+borderEval :: JSValue -> Border
+borderEval (S  "Normal")         = BorderNormal
+borderEval (S  "Double")         = BorderDouble
+borderEval (S  "Thick")          = BorderThick
+borderEval (S  "Round")          = BorderRound
+borderEval (S  "Ascii")          = BorderAscii
+borderEval (S  "Block")          = BorderBlock
+borderEval (S  "Dashed")         = BorderDashed
+borderEval (S  "Dotted")         = BorderDotted
+borderEval (S  "InnerHalfBlock") = BorderInnerHalfBlock
+borderEval (S  "OuterHalfBlock") = BorderInnerHalfBlock
+borderEval (S  "Markdown")       = BorderMarkdown
+borderEval (S  "None")           = BorderNone
+borderEval (Fn "Custom" [(S c), (S h), (S v)])
+                                 = BorderCustom (pack c) (pack h) (pack v)
+
 -- | Evaluate JSON to a View.
 --
 -- I could call it `render`, but this would collide with
@@ -109,7 +127,8 @@ eval (Un "styleBlink"         view) = styleBlink          $ eval view
 eval (Un "styleReverse"       view) = styleReverse        $ eval view
 eval (Un "styleHiden"         view) = styleHidden         $ eval view
 eval (Un "styleStrikethrough" view) = styleStrikethrough  $ eval view
-
+eval (Bn "border" b           view) = border (borderEval b) $ eval view
+eval (Bn "gap" (I n) view) = gap n $ eval view
 -- glyph
 -- size
 -- accent
