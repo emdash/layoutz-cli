@@ -62,8 +62,19 @@ grid []          = []
 grid (A row : t) = (eval <$> row) : grid t
 grid err         = error $ "Not a List of Views"
 
+-- | Try to extract pairs of strings from arbitrary JSON.
+strPair :: JSValue -> (String, String)
+strPair (A [S x, S y]) = (x, y)
+
+-- | Try to extract labeled values
+lvalue :: JSValue -> (String, Double)
+lvalue (A [S l, F v]) = (l, v)
+
 -- * Content ******************************************************************
 
+treeval :: JSValue -> Tree
+treeval (Fn "leaf"   [S name])          = leaf name
+treeval (Fn "branch" (S name : forest)) = branch name $ treeval <$> forest
 -- | Evaluate JSON to a View.
 --
 -- I could call it `render`, but this would collide with
@@ -79,17 +90,13 @@ eval (Bn "statusCard" (S l) (S c)) = statusCard l c
 eval (Fn "ul" elts)                = ul        $ eval <$> elts
 eval (Fn "ol" elts)                = ol        $ eval <$> elts
 eval (Fn "table" (A h : rows))     = table (strList h) (grid rows)
-eval bad                           = banner [text "Not Implemented", display bad]
--- section
--- kv
--- tree
--- leaf
--- branch
--- Tree(..)
--- hr
--- vr
--- inlineBar
--- chart
+eval (Fn "section" (S title : es)) = section title $ eval <$> es
+eval (Fn "kv" pairs)               = kv $ strPair <$> pairs
+eval (Fn "tree" ((S name) : frst)) = tree name $ treeval <$> frst
+eval (Fn "hr" [])                  = hr
+eval (Fn "vr" [])                  = vr
+eval (Bn "inlineBar" (S l) (F p))  = inlineBar l p
+eval (Fn "chart" points)           = chart $ lvalue <$> points
 
 -- ** Attributes
 
@@ -179,6 +186,8 @@ eval bad                           = banner [text "Not Implemented", display bad
 -- kittyRGB
 -- kittyRGBA
 -- kittyImageFile
+-- keep last
+eval bad = banner [text "Not Implemented", text $ encode bad] & fg ColorRed
 
 -- | Decode json from text.
 decodeFrame :: String -> View m
