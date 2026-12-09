@@ -2,13 +2,16 @@
 
 Command-line wrapper around:
 [layouts-hs](https://hackage.haskell.org/package/layoutz) so that it
-can be used from shell-scripts.
+can be used from scripts.
 
 It will render a UI from data supplied via argv, stdin, or a child
 process stdout.
 
 Like `dialog` and `whiptail` but prettier. Like `fzf` but more
 flexible. More powerful than any of them.
+
+`layoutz` can be used in a few different ways depending on your needs
+and / or how much detail feels appropriate.
 
 ## Dashboard Mode
 
@@ -23,13 +26,13 @@ Passive rendering of input frames passed on stdin.
 Reads a stream of JSON documents on stdin. Each frame will be
 displayed on stdout the next document is read and rendered.
 
-Use `ctrl-c` or sigint to exit the program.
+Use `ctrl-c` (SIGINT) to exit the program.
 
 ### Example
 
 TBD
 
-## Outside In Mode
+## Inside Out Mode
 
 Usage: `layoutz inside-out [opts]`
 
@@ -43,9 +46,12 @@ Usage: `layoutz inside-out [opts]`
                  (/dev/tty) rendered frames
 ```
 
-Like `dashboard` mode, in that it reads frames on stdin, and writes
-input events encoded as JSON to stdout. Your program is responsible
-for invoking `layoutz` and interpreting the events.
+Like `dashboard` mode, in that `layoutz` is a child process, reading
+frames its stdin, but it also writes JSON-encoded events to its
+stdout.
+
+Your program is responsible for invoking `layoutz`, interpreting
+the events, and generating the next input frame.
 
 Since stdin / out are used for communication, this will open `/dev/tty`
 to get handles to the terminal.
@@ -54,7 +60,7 @@ to get handles to the terminal.
 
 TBD
 
-## Inside Out Mode
+## Outside In Mode
 
 ```
 (stdin) raw input --> [layoutz] --> (stdout) rendered frames
@@ -67,13 +73,13 @@ TBD
 
 Usage: `layoutz [opts] outside-in <command>`
 
-Like `inside-out`, but layoutz invokes *command* as a child process,
-passing input events encoded as json, and receiving decoded frames
-from the child stdout.
+This is the dual of `inside-out`: `layoutz` invokes *command* as the
+parent process, passing events and receiving decoded frames over the
+pipe to the child process.
 
-If stdin and or stdout are ttys, then `layoutz` will use them
+If either stdin or stdout are ttys, then `layoutz` will use them
 directly. If they are not, then `layoutz` will open `/dev/tty` to
-control the terminal.
+access the terminal.
 
 ### Example
 
@@ -133,9 +139,32 @@ Run `$ cabal build` to build the project
 Defer to the [layoutz documentation](https://github.com/mattlianje/layoutz)
 for views / attributes / events.
 
-In general, `layoutz` functoins are expressed as nested JSON
-lists. Where a function has a final argument of type list, this is
-contracted to consume the remaining elements of the list.
+In general, `layoutz` functions are expressed as nested JSON lists
+with the function name as the first element, and any arguments
+following. Function applications can nest aribtrarily, as with
+S-expresions.
+
+Where a function has a final list argument, this is contracted to
+consume any remaining elements of the list. For example:
+
+```json
+box "Title" [text "Child 1", text "Child 2"]
+```
+
+Would be encoded as:
+
+```json
+["box", "Title", ["text", "Child 1"], ["text", "Child 2"]]
+```
+
+Attributes are expressed as functions which return a modified version
+of the inner view, e.g:
+
+```json
+["border", "Round", ["box", "Title", "Child 1"]]
+```
+
+There is no `&` shorthand.
 
 ### Events
 
