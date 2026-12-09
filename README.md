@@ -13,6 +13,8 @@ flexible. More powerful than any of them.
 `layoutz` can be used in a few different ways depending on your needs
 and / or how much detail feels appropriate.
 
+**Note: this is work in progress, much of this is not implemented yet.**
+
 ## Dashboard Mode
 
 Usage: `layoutz dashboard [opts]`
@@ -119,14 +121,15 @@ TBD
 
 ## General Options
 
-| Option               | Description                                                       |
-|----------------------|-------------------------------------------------------------------|
-| `--fullscreen`       | Run in fullscreen mode [the default]                              |
-| `-w <w>x<h>`         | Run in windowed mode at current cursor position                   |
-| `-w <w>x<h>@<x>,<y>` | Run in windowed mode at given cursor position                     |
-| `-t`                 | Always open `/dev/tty` for rendering / input, regardless of mode. |
-| `-i <path>`          | Stream frames from `<path>` instead stdin                         |
-| `-o <path>`          | Stream events to `<path>` instead of stdout                       |
+| Option               | Description                                                           |
+|----------------------|-----------------------------------------------------------------------|
+| `--fullscreen`       | Run in fullscreen mode [the default]                                  |
+| `-w <w>x<h>`         | Run in windowed mode at current cursor position                       |
+| `-w <w>x<h>@<x>,<y>` | Run in windowed mode at given cursor position                         |
+| `-t`                 | Always open `/dev/tty` for rendering / input, regardless of mode.     |
+| `-i <path>`          | Stream frames from `<path>` instead stdin                             |
+| `-o <path>`          | Stream events to `<path>` instead of stdout                           |
+| `--title <title>`    | Set the application title -- this will set the terminal window title. |
 
 ## Build
 
@@ -167,5 +170,37 @@ of the inner view, e.g:
 There is no `&` shorthand.
 
 ### Events
+
+This is not yet implemented or fully designed.
+
+- `["onKey", <keymap>]`
+- `["onClick", <action>]`
+
+Where `<keymap>` is a dictionary of key -> action values. Unhandled
+keys are ignored.
+
+In "form mode", `layoutz` supplies reasonable default behavior,
+allowing binding to a limited set of actions, similar to what `fzf`
+provides:
+- `cancel`
+- `accept`
+- `transform`
+- `execute`
+- `execute-silent`
+- `focus`
+- `select`
+- `deselect`
+- `toggle-select`
+- `message`
+
+In "inside-out/outside-in" mode, the only the `message` action is allowed.
+- `message(...)`
+
+Whereas inside-out/outside-in mode will accept user-supplied messages,
+which will get printed to the output. It is up to the client program
+to interpret the events, update its state, and produce the next frame
+in response.
+
+### Error Handling
 
 TBD
