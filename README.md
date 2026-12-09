@@ -15,7 +15,7 @@ flexible. More powerful than any of them.
 Usage: `layoutz dashboard [opts]`
 
 ```
-frame data (stdin)  --> [layoutz] --> (stdout) rendered frames
+(stdin) frame data --> [layoutz] --> (stdout) rendered frames
 ```
 
 Passive rendering of input frames passed on stdin.
@@ -23,7 +23,7 @@ Passive rendering of input frames passed on stdin.
 Reads a stream of JSON documents on stdin. Each frame will be
 displayed on stdout the next document is read and rendered.
 
-Any keystroke will exit the program. Other events are ignored.
+Use `ctrl-c` or sigint to exit the program.
 
 ### Example
 
@@ -34,13 +34,13 @@ TBD
 Usage: `layoutz inside-out [opts]`
 
 ```
-                   (/dev/tty) raw events
-                              |
-                              V
--- (stdin) frame data --> [layoutz] --> (stdout) encoded events
-                              |
-                              V
-                    (/dev/tty) rendered frames
+                (/dev/tty) raw events
+                           |
+                           V
+(stdin) frame data --> [layoutz] --> (stdout) encoded events
+                           |
+                           V
+                 (/dev/tty) rendered frames
 ```
 
 Like `dashboard` mode, in that it reads frames on stdin, and writes
@@ -57,11 +57,11 @@ TBD
 ## Inside Out Mode
 
 ```
-       (stdin) raw input --> [layoutz] --> (stdout) rendered frames
-                              |    ^
-                encode events |    |  frame data
-                              V    |
-                          [subprocess pipe]
+(stdin) raw input --> [layoutz] --> (stdout) rendered frames
+                       |    ^
+         encode events |    |  frame data
+                       V    |
+                   [subprocess pipe]
 ```
 
 
