@@ -85,31 +85,51 @@ pattern Un fn arg <- Fn fn [arg]
 pattern Bn :: String -> JSValue -> JSValue -> JSValue
 pattern Bn fn a1 a2 <- Fn fn [a1, a2]
 
--- | try to extract a list of strings from aribtrary JSON
-strList :: [JSValue] -> [String]
-strList []  = []
-strList ((S h) : t) = h : (strList t)
-strList err = error $ "Not A List of Strings: " ++ encode err
+-- * Helpers ******************************************************************
+
+-- | Map over a list of JSON values
+list :: (JSValue -> a) -> [JSValue] -> [a]
+list f = (f <$>)
+
+-- | Pull an integer out of a JSON value.
+int :: Integral a => JSValue -> a
+int (I x) = x
+int err   = error $ "Not Integral: " ++ encode err
+
+-- | Pull a float out of a JSON value.
+float :: JSValue -> Double
+float (F x) = x
+float err = error $ "Not a Float: " ++ encode err
+
+-- | Pull a string out of a JSON value.
+str :: JSValue -> String
+str (S s) = s
+str err   = error $ "Not a String: " ++ encode err
+
+-- | Try to extract pairs of values from arbitrary JSON.
+-- Use with helpers above.
+pair :: (JSValue -> a) -> (JSValue -> b) -> JSValue -> (a, b)
+pair f g (A [x, y]) = (f x, g y)
+pair _ _ bad        = error $ "Not A Pair:" ++ encode bad
 
 -- | Try to extract a 2D grid of view from arbitrary JSON.
-grid :: [JSValue] -> [[View m]]
-grid []          = []
-grid (A row : t) = (eval <$> row) : grid t
-grid err         = error $ "Not a List of Views"
+grid :: (JSValue -> a) -> [JSValue] -> [[a]]
+grid f []          = []
+grid f (A row : t) = (f <$> row) : grid f t
+grid f err         = error $ "Not Grid Shaped"
 
--- | Try to extract pairs of strings from arbitrary JSON.
-strPair :: JSValue -> (String, String)
-strPair (A [S x, S y]) = (x, y)
+-- * Event Machinery **********************************************************
 
--- | Try to extract labeled values
-lvalue :: JSValue -> (String, Double)
-lvalue (A [S l, F v]) = (l, v)
+data Message = M [String]
 
 -- * Content ******************************************************************
 
 treeval :: JSValue -> Tree
 treeval (Fn "leaf"   [S name])          = leaf name
 treeval (Fn "branch" (S name : forest)) = branch name $ treeval <$> forest
+
+colorEval :: JSValue -> Color
+colorEval _ = error "Not Implemented"
 
 borderEval :: JSValue -> Border
 borderEval (S  "Normal")         = BorderNormal
@@ -127,6 +147,38 @@ borderEval (S  "None")           = BorderNone
 borderEval (Fn "Custom" [(S c), (S h), (S v)])
                                  = BorderCustom (pack c) (pack h) (pack v)
 
+spinnerEval :: String -> SpinnerStyle
+spinnerEval "SpinnerDots"   = SpinnerDots
+spinnerEval "SpinnerLine"   = SpinnerLine
+spinnerEval "SpinnerClock"  = SpinnerClock
+spinnerEval "SpinnerBounce" = SpinnerBounce
+spinnerEval "SpinnerEarth"  = SpinnerEarth
+spinnerEval "SpinnerMoon"   = SpinnerMoon
+spinnerEval "SpinnerGrow"   = SpinnerGrow
+spinnerEval "SpinnerArrow"  = SpinnerArrow
+spinnerEval bad             = error $ "not a spinner: " ++ bad
+
+sliceEval :: JSValue -> Slice
+sliceEval (A [F v, S l, color]) = Slice v l (colorEval color)
+
+barEval :: JSValue -> BarItem
+barEval (A [F v, S l, color]) = BarItem v l (colorEval color)
+
+barGroupEval :: JSValue -> StackedBarGroup
+barGroupEval (A [A items, S label]) = StackedBarGroup (barEval <$> items) label
+
+seriesEval :: JSValue -> Series
+seriesEval (A [A data', S label, color]) = Series
+  (pair float float <$> data')
+  label
+  (colorEval color)
+
+heatmapEval :: [JSValue] -> HeatmapData
+heatmapEval [A data', A rl, A cl] = HeatmapData
+  (grid float data')
+  (list str rl)
+  (list str cl)
+
 -- | Evaluate JSON to a View.
 --
 -- I could call it `render`, but this would collide with
@@ -141,18 +193,19 @@ eval (Fn "banner" elts)            = banner    $ eval <$> elts
 eval (Bn "statusCard" (S l) (S c)) = statusCard l c
 eval (Fn "ul" elts)                = ul        $ eval <$> elts
 eval (Fn "ol" elts)                = ol        $ eval <$> elts
-eval (Fn "table" (A h : rows))     = table (strList h) (grid rows)
+eval (Fn "table" (A h : rows))     = table (list str h) (grid eval rows)
 eval (Fn "section" (S title : es)) = section title $ eval <$> es
-eval (Fn "kv" pairs)               = kv $ strPair <$> pairs
+eval (Fn "kv" pairs)               = kv $ pair str str <$> pairs
 eval (Fn "tree" ((S name) : frst)) = tree name $ treeval <$> frst
 eval (Fn "hr" [])                  = hr
 eval (Fn "vr" [])                  = vr
 eval (Bn "inlineBar" (S l) (F p))  = inlineBar l p
-eval (Fn "chart" points)           = chart $ lvalue <$> points
+eval (Fn "chart" data')            = chart $ pair str float <$> data'
 
 -- ** Attributes
 
--- gap
+eval (Bn "fg" color view) = fg (colorEval color) $ eval view
+
 eval (Un "styleBold"          view) = styleBold           $ eval view
 eval (Un "styleDim"           view) = styleDim            $ eval view
 eval (Un "styleItalic"        view) = styleItalic         $ eval view
@@ -161,29 +214,33 @@ eval (Un "styleBlink"         view) = styleBlink          $ eval view
 eval (Un "styleReverse"       view) = styleReverse        $ eval view
 eval (Un "styleHiden"         view) = styleHidden         $ eval view
 eval (Un "styleStrikethrough" view) = styleStrikethrough  $ eval view
-eval (Bn "border" b           view) = border (borderEval b) $ eval view
-eval (Bn "gap" (I n) view) = gap n $ eval view
--- glyph
--- size
--- accent
--- ellipsis
--- underline
--- center
--- centerIn
--- pad
--- margin
--- clip
--- fill
--- sized
+
+eval (Bn "border" b view) = border (borderEval b) $ eval view
+
+eval (Bn "gap"    (I n) view)   = gap n     $ eval view
+eval (Bn "glyph"  (S g) view)   = glyph g   $ eval view
+eval (Bn "size"   (I n) view)   = size n    $ eval view
+eval (Bn "accent" color view)   = accent (colorEval color) $ eval view
+eval (Bn "ellipsis" (S s) view) = ellipsis s $ eval view
+
+eval (Un "underline" view) = underline      $ eval view
+eval (Un "center"    view) = Layoutz.center $ eval view
+
+eval (Bn "centerIn" (I n) view) = centerIn n $ eval view
+eval (Bn "pad"      (I n) view) = pad n    $ eval view
+eval (Bn "margin"   (S s) view) = margin s $ eval view
+eval (Bn "clip"     (I n) view) = clip n   $ eval view
+eval (Un "fill" view) = fill $ eval view
+
 -- overlay
--- fixedWidth
--- fixedHeight
--- alignLeft
--- alignRight
--- alignCenter
--- justify
--- wrap
--- (&)
+eval (Bn "overlay"     b     t)    = overlay (eval b) $ eval t
+eval (Bn "fixedWidth"  (I w) view) = fixedWidth  w $ eval view
+eval (Bn "fixedHeight" (I h) view) = fixedHeight h $ eval view
+eval (Bn "alignLeft"   (I w) view) = alignLeft   w $ eval view
+eval (Bn "alignRight"  (I w) view) = alignRight  w $ eval view
+eval (Bn "alignCenter" (I w) view) = alignCenter w $ eval view
+eval (Bn "justify"     (I w) view) = alignCenter w $ eval view
+eval (Bn "wrap"        (I w) view) = wrap        w $ eval view
 
 -- ** Events
 
@@ -200,7 +257,6 @@ eval (Bn "gap" (I n) view) = gap n $ eval view
 
 -- ** Widgets
 
--- Viewport
 -- viewport
 -- viewportTop
 -- viewportBottom
@@ -211,32 +267,40 @@ eval (Bn "gap" (I n) view) = gap n $ eval view
 
 -- ** Spinners
 
--- spinner
--- SpinnerStyle(..)
+eval (Fn "spinner" [S l, I f, S s]) = spinner l f (spinnerEval s)
 
 -- ** Plots
 
--- plotSparkline
--- Series(..)
--- plotLine
--- Slice(..)
--- plotPie
--- BarItem(..)
--- plotBar
--- StackedBarGroup(..)
--- plotStackedBar
--- HeatmapData(..)
--- plotHeatmap
--- plotHeatmap'
+eval (Fn "plotSparkline" data') = plotSparkline $ float <$> data'
+
+eval (Un "sized" sizedView) = sized $ helper' sizedView
+  where
+    helper' :: JSValue -> Int -> Int -> View m
+    helper' (Fn "plotLine"     data') = plotLine       <--> (seriesEval <$> data')
+    helper' (Fn "plotPie"      data') = plotPie        <--> (sliceEval <$> data')
+    helper' (Fn "plotBar"      data') = plotBar        <--> (barEval   <$> data')
+    helper' (Fn "plotStackedBar"  d') = plotStackedBar <--> (barGroupEval <$> d')
+    helper' (Un "kittyImage"  (A d')) = kittyImage (list int d')
+    helper' (Fn "kittyRGB" [A d', I pw, I ph]) = kittyRGB (list int d') pw ph
+    helper' (Fn "kittyRGBA" [A d', I pw, I ph]) = kittyRGBA (list int d') pw ph
+
+eval (Fn "plotLine"       ((I w): (I h): data')) = plotLine        w h $ seriesEval   <$> data'
+eval (Fn "plotPie"        ((I w): (I h): data')) = plotPie         w h $ sliceEval    <$> data'
+eval (Fn "plotBar"        ((I w): (I h): data')) = plotBar         w h $ barEval      <$> data'
+eval (Fn "plotStackedBar" ((I w): (I h): data')) = plotStackedBar  w h $ barGroupEval <$> data'
+
+eval (Fn "plotHeatmap" data') = plotHeatmap $ heatmapEval $ data'
+eval (Fn "plotHeatmap'" (I cw : data')) = plotHeatmap' cw $ heatmapEval $ data'
 
 -- ** Kitty graphics
 
--- KittyImage(..)
--- kittyImage
--- kittyRGB
--- kittyRGBA
--- kittyImageFile
--- keep last
+eval (Fn "kittyImage" [A data', I w, I c, I r]) = kittyImage (list int data') c r
+eval (Fn "kittyRGB" [A data', I w, I h, I c, I r])   = kittyRGB (list int data') w h c r
+eval (Fn "kittyRGBA" [A data', I w, I h, I c, I r])  = kittyRGBA (list int data') w h c r
+
+-- XXX: kittyImageFile requires IO
+
+-- ** XXX keep this case last!
 eval bad = banner [text "Not Implemented", text $ encode bad] & fg ColorRed
 
 -- | Decode json from text.
