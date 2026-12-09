@@ -113,6 +113,8 @@ TBD
 
 ## General Options
 
+| Option               | Description                                                       |
+|----------------------|-------------------------------------------------------------------|
 | `--fullscreen`       | Run in fullscreen mode [the default]                              |
 | `-w <w>x<h>`         | Run in windowed mode at current cursor position                   |
 | `-w <w>x<h>@<x>,<y>` | Run in windowed mode at given cursor position                     |
