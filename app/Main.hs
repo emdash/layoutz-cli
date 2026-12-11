@@ -143,7 +143,8 @@ treeval (Fn "leaf"   [S name])          = leaf name
 treeval (Fn "branch" (S name : forest)) = branch name $ treeval <$> forest
 
 colorEval :: JSValue -> Color
-colorEval _ = error "Not Implemented"
+colorEval (S "Red") = ColorRed
+colorEval _ = ColorRed
 
 borderEval :: JSValue -> Border
 borderEval (S  "Normal")         = BorderNormal
