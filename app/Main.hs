@@ -353,7 +353,7 @@ dashboard options = LayoutzApp
 
 -- * Form Mode ****************************************************************
 
-TBD
+-- TBD
 
 -- ** Terminal input
 
@@ -407,7 +407,7 @@ main = do
   tty <- openFd "/dev/tty" ReadWrite defaultFileFlags
 
   -- preserve original stdin / stdout
-  hIn <- (dup $ fromInteger 0) >>= fdToHandle
+  hIn  <- (dup $ fromInteger 0) >>= fdToHandle
   hOut <- (dup $ fromInteger 1) >>= fdToHandle
 
   -- point stdin / out at the ctty file descriptors. this is needed
@@ -416,6 +416,8 @@ main = do
   _ <- dupTo tty (fromInteger 0)
   _ <- dupTo tty (fromInteger 1)
 
+  let options = Opts { hIn = hIn, hOut = hOut }
+
   case args of
-    ["dashboard"] -> runApp $ dashboard $ Opts { hIn = hIn, hOut = hOut }
+    ["dashboard"] -> runApp $ dashboard options
     bad           -> hPutStrLn stderr $ "Invalid args: " ++ Prelude.show args
