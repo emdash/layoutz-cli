@@ -40,10 +40,6 @@ import Control.Exception
 
 -- * Pattern DSL to make this all a bit less tedious. *************************
 
-infixl 8 <-->
-(<-->) :: (a -> b -> c -> d) -> c -> b -> a -> d
-(<-->) f c b a = f a b c
-
 -- | Shorthand for a null value
 pattern Null :: JSValue
 pattern Null <- JSNull
@@ -86,6 +82,11 @@ pattern Bn :: String -> JSValue -> JSValue -> JSValue
 pattern Bn fn a1 a2 <- Fn fn [a1, a2]
 
 -- * Helpers ******************************************************************
+
+-- | Flipped ternary function application, swaps first and third arguments.
+infixl 8 <-->
+(<-->) :: (a -> b -> c -> d) -> c -> b -> a -> d
+(<-->) f c b a = f a b c
 
 -- | Map over a list of JSON values
 list :: (JSValue -> a) -> [JSValue] -> [a]
