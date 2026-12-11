@@ -143,7 +143,8 @@ treeval (Fn "leaf"   [S name])          = leaf name
 treeval (Fn "branch" (S name : forest)) = branch name $ treeval <$> forest
 
 colorEval :: JSValue -> Color
-colorEval (S "Red") = ColorRed
+colorEval (S "Red")  = ColorRed
+colorEval (S "Cyan") = ColorCyan
 colorEval _ = ColorRed
 
 borderEval :: JSValue -> Border
@@ -350,7 +351,7 @@ dashboard options = LayoutzApp
 
     readFrame = cmdTask $ do
       result :: Either IOError String <- try $ hGetLine options.hIn
-      return $ fromRight "[\"text\", \"empty line!\"]" result
+      return $ fromRight "" result
 
 -- * Form Mode ****************************************************************
 
