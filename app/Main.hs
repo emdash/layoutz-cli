@@ -146,17 +146,17 @@ borderEval (S  "OuterHalfBlock") = BorderInnerHalfBlock
 borderEval (S  "Markdown")       = BorderMarkdown
 borderEval (S  "None")           = BorderNone
 borderEval (Fn "Custom" [(S c), (S h), (S v)])
-                                 = BorderCustom (pack c) (pack h) (pack v)
+                                 = BorderCustom (T.pack c) (T.pack h) (T.pack v)
 
 spinnerEval :: String -> SpinnerStyle
-spinnerEval "SpinnerDots"   = SpinnerDots
-spinnerEval "SpinnerLine"   = SpinnerLine
-spinnerEval "SpinnerClock"  = SpinnerClock
-spinnerEval "SpinnerBounce" = SpinnerBounce
-spinnerEval "SpinnerEarth"  = SpinnerEarth
-spinnerEval "SpinnerMoon"   = SpinnerMoon
-spinnerEval "SpinnerGrow"   = SpinnerGrow
-spinnerEval "SpinnerArrow"  = SpinnerArrow
+spinnerEval "Dots"   = SpinnerDots
+spinnerEval "Line"   = SpinnerLine
+spinnerEval "Clock"  = SpinnerClock
+spinnerEval "Bounce" = SpinnerBounce
+spinnerEval "Earth"  = SpinnerEarth
+spinnerEval "Moon"   = SpinnerMoon
+spinnerEval "Grow"   = SpinnerGrow
+spinnerEval "Arrow"  = SpinnerArrow
 spinnerEval bad             = error $ "not a spinner: " ++ bad
 
 sliceEval :: JSValue -> Slice
