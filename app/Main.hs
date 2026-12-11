@@ -134,7 +134,45 @@ grid f err         = error $ "Not Grid Shaped"
 
 -- * Event Machinery **********************************************************
 
-data Message = M [String]
+-- | Actions are a class.
+--
+-- We have different actions allowed depending on the mode we're running.
+--
+-- This is directed by the action parameter.
+class Action a where
+  fromJSON :: JSValue -> a
+
+-- | For the Exec action, whether to handle control to the terminal.
+--
+-- Silent: do not hand control of the terminal
+-- Interactive: give control of the terminal to the subprocess.
+data ExecMode = Silent | Interactive
+
+-- | Actions for form mode.
+--
+-- These are analagous to the actions offered by FZF.
+--
+-- Accept: print out a record
+data FormAction
+  = Accept
+  | Cancel
+  | Exec ExecMode [String]
+  | FMsg JSValue
+  | Focus String
+
+-- | Parse
+formAction :: JSValue -> FormAction
+formAction (S "Accept")      = Accept
+formAction (S "Cancel")      = Cancel
+formAction (Fn "Exec" cmd)   = Exec Interactive $ list str cmd
+formAction (Fn "SExec" cmd)  = Exec Silent $ list str cmd
+formAction (Un "Msg" value)  = FMsg value
+
+evalKey :: JSValue -> Key
+evalKey = error "not implemented"
+
+data AppAction = Quit | Crash String Int | AMsg JSValue
+
 
 -- * Content ******************************************************************
 
@@ -143,9 +181,24 @@ treeval (Fn "leaf"   [S name])          = leaf name
 treeval (Fn "branch" (S name : forest)) = branch name $ treeval <$> forest
 
 colorEval :: JSValue -> Color
-colorEval (S "Red")  = ColorRed
-colorEval (S "Cyan") = ColorCyan
-colorEval _ = ColorRed
+colorEval (S  "Default")              = ColorDefault
+colorEval (S  "Red")                  = ColorRed
+colorEval (S  "Green")                = ColorGreen
+colorEval (S  "Yellow")               = ColorYellow
+colorEval (S  "Blue")                 = ColorBlue
+colorEval (S  "Magenta")              = ColorMagenta
+colorEval (S  "Cyan")                 = ColorCyan
+colorEval (S  "White")                = ColorWhite
+colorEval (S  "BrightBlack")          = ColorBrightBlack
+colorEval (S  "BrightRed")            = ColorBrightRed
+colorEval (S  "BrightGreen")          = ColorBrightGreen
+colorEval (S  "BrightYellow")         = ColorBrightYellow
+colorEval (S  "BrightBlue")           = ColorBrightBlue
+colorEval (S  "BrightMagenta")        = ColorBrightMagenta
+colorEval (S  "BrightCyan")           = ColorBrightCyan
+colorEval (S  "BrightWhite")          = ColorBrightWhite
+colorEval (Un "Full" (I n))           = ColorFull n
+colorEval (Fn "True" [I r, I g, I b]) = ColorTrue r g b
 
 borderEval :: JSValue -> Border
 borderEval (S  "Normal")         = BorderNormal
