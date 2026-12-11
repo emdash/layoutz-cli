@@ -399,11 +399,8 @@ dashboard options = LayoutzApp
 flags :: OpenFileFlags
 flags = defaultFileFlags
 
--- | In this mode, reads expressions from STDIN and renders each sequentially
-main :: IO ()
-main = do
-  args <- getArgs
-
+withCtty :: IO Opts
+withCtty = do
   -- get file descriptor to controlling terminal
   tty <- openFd "/dev/tty" ReadWrite defaultFileFlags
 
@@ -417,8 +414,17 @@ main = do
   _ <- dupTo tty (fromInteger 0)
   _ <- dupTo tty (fromInteger 1)
 
-  let options = Opts { hIn = hIn, hOut = hOut }
+  return $ Opts { hIn = hIn, hOut = hOut }
 
+-- | In this mode, reads expressions from STDIN and renders each sequentially
+main :: IO ()
+main = do
+  args <- getArgs
   case args of
-    ["dashboard"] -> runApp $ dashboard options
-    bad           -> hPutStrLn stderr $ "Invalid args: " ++ Prelude.show args
+    ["dashboard"] -> do
+      options <- withCtty
+      runApp $ dashboard options
+    ["oneshot"] -> do
+      view <- hGetContents stdin
+      putStrLn $ render $ decodeFrame view
+    bad -> hPutStrLn stderr $ "Invalid args: " ++ Prelude.show args
