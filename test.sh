@@ -2,25 +2,40 @@
 
 set -euo pipefail
 
+# echo lines from stdin to stdout with given delay between each line.
+function delay {
+    while IFS='' read -r i
+    do
+        echo "${i}"
+        sleep "${1}"
+    done
+}
+
+# run layoutz-cli via cabal
 function layoutz {
-    # [3]<&0
-    # [4]>&1
     cabal run -- "${@}"
-    #
 }
 
+# run one shot tests
 function oneshot {
-    find tests/ -name '*.json' | xargs jq -c '.' -- | cabal run oneshot
+    local ex
+    find tests/ -name '*.json' | while IFS='' read -r ex
+    do
+        layoutz oneshot < "${ex}"
+    done
 }
 
+# get the epoch time in seconds
 function seconds {
     date '+%s'
 }
 
+# get the current free memory usage
 function memFree {
     grep MemFree </proc/meminfo | sed 's/^MemFree:\s\+\([0-9]\+\) kB$/\1/'
 }
 
+# run the free_memory graph example.
 function free_memory {
     local -a pts
     hexdump -d /dev/urandom | while IFS='  ' read offset i x
@@ -42,14 +57,19 @@ function free_memory {
     done | layoutz dashboard
 }
 
-function spintest_dashboard {
+# Run the spinner example.
+function spinner {
     seq 100 \
-        | \
-    while read i
-    do
-        jq -nc '["spinner", "Test", $phase, "Dots"]' --argjson phase "${i}"
-        sleep 0.1
-    done | layoutz dashboard
+        | delay 0.1 \
+        | jq --unbuffered -c '["spinner", "Test", ., "Dots"]' \
+        | layoutz dashboard
 }
 
-"${@}"
+if test -v 1
+then
+    "${@}"
+else
+    echo "Usage: $0 spinner     - spinner example"
+    echo "       $0 free_memory - free memory usage chart"
+    echo "       $0 oneshot     - oneshot render all test files in 'tests/'"
+fi
