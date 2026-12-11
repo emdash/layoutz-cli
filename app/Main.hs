@@ -27,16 +27,29 @@
 -- (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 -- OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ViewPatterns #-}
 
 module Main (main) where
 
-import GHC.Num(integerToInt)
+-- 3rd Party
 import Layoutz
-import Data.Text
+import Data.Text qualified as T
 import Text.JSON
+import Data.Either
+
+-- Stdlib
+import GHC.Num(integerToInt)
+import Control.Concurrent
+import Control.Concurrent.MVar
 import Control.Exception
+import Data.List
+import System.Environment
+import System.IO
+import System.Posix.Types
+import System.Posix.IO
 
 -- * Pattern DSL to make this all a bit less tedious. *************************
 
@@ -311,9 +324,32 @@ decodeFrame encoded = case decodeStrict encoded of
   Error err -> banner
     [ text "Json Decode Error"
     , text err
+    , text encoded
     ]
 
--- * App Mode *****************************************************************
+-- * Dashboard Mode ***********************************************************
+
+-- | Holds app global options.
+data Opts = Opts
+  { hIn :: Handle
+  , hOut :: Handle
+  }
+
+-- | Display frames as they come in, don't respond events
+dashboard :: Opts -> LayoutzApp String String
+dashboard options = LayoutzApp
+  { appInit   = ("[\"text\", \"Initial Frame\"]", readFrame)
+  , appUpdate = update
+  , appSubscriptions = const subNone
+  , appView = decodeFrame
+  }
+  where
+    update "" _ = ("", cmdQuit)
+    update frame _ = (frame, readFrame)
+
+    readFrame = cmdTask $ do
+      result :: Either IOError String <- try $ hGetLine options.hIn
+      return $ fromRight "[\"text\", \"empty line!\"]" result
 
 -- ** Terminal input
 
@@ -374,12 +410,29 @@ decodeFrame encoded = case decodeStrict encoded of
 -- askFile
 -- askPager
 
+-- * Mainloop *****************************************************************
+
+flags :: OpenFileFlags
+flags = defaultFileFlags
+
 -- | In this mode, reads expressions from STDIN and renders each sequentially
 main :: IO ()
 main = do
-  result :: Either IOException String <- try getLine
-  case result of
-    Left  _ -> return ()
-    Right frame -> do
-      putStrLn $ render $ decodeFrame frame
-      main
+  args <- getArgs
+
+  -- get file descriptor to controlling terminal
+  tty <- openFd "/dev/tty" ReadWrite defaultFileFlags
+
+  -- preserve original stdin / stdout
+  hIn <- (dup $ fromInteger 0) >>= fdToHandle
+  hOut <- (dup $ fromInteger 1) >>= fdToHandle
+
+  -- point stdin / out at the ctty file descriptors. this is needed
+  -- because Layoutz does not yet offer any control over the file
+  -- descriptors used.
+  _ <- dupTo tty (fromInteger 0)
+  _ <- dupTo tty (fromInteger 1)
+
+  case args of
+    ["dashboard"] -> runApp $ dashboard $ Opts { hIn = hIn, hOut = hOut }
+    bad           -> hPutStrLn stderr $ "Invalid args: " ++ Prelude.show args
