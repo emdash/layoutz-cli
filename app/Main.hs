@@ -351,33 +351,16 @@ dashboard options = LayoutzApp
       result :: Either IOError String <- try $ hGetLine options.hIn
       return $ fromRight "[\"text\", \"empty line!\"]" result
 
+-- * Form Mode ****************************************************************
+
+TBD
+
 -- ** Terminal input
 
--- Input(..)
 -- MouseEvent(..)
--- parseInput
--- Cmd
--- cmdNone
--- cmdFire
--- cmdTask
--- cmdAfterMs
--- cmdQuit
--- cmdFocus
--- executeCmd
--- Sub
--- subNone
--- subKeyPress
--- subEveryMs
--- subAnimationFrame
--- subFocus
 
 -- ** Apps
 
--- LayoutzApp(..)
--- sandbox
--- run
--- runApp
--- runInline
 -- Options(..)
 -- defaultOptions
 -- AppAlignment(..)
