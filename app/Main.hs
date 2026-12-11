@@ -59,7 +59,7 @@ pattern Null <- JSNull
 
 -- | Shorthand match for an expected floating point number
 pattern F :: Double -> JSValue
-pattern F x <- JSRational True (fromRational -> x)
+pattern F x <- JSRational _ (fromRational -> x)
 
 -- | Shorthand match for an expected integer
 pattern I :: Integral a => a -> JSValue
