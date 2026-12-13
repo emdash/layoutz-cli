@@ -162,20 +162,33 @@ data FormAction
   | Focus String
 
 -- | Parse
-formAction :: JSValue -> FormAction
-formAction (S "Accept")      = Accept
-formAction (S "Cancel")      = Cancel
-formAction (Fn "Exec" cmd)   = Exec Interactive $ list str cmd
-formAction (Fn "SExec" cmd)  = Exec Silent $ list str cmd
-formAction (Un "Msg" value)  = FMsg value
-
-evalKey :: JSValue -> Key
-evalKey = error "not implemented"
-
-data AppAction = Quit | Crash String Int | AMsg JSValue
-
+instance Action FormAction where
+  extractAction (S "Accept")      = Accept
+  extractAction (S "Cancel")      = Cancel
+  extractAction (Fn "Exec" cmd)   = Exec Interactive $ list str cmd
+  extractAction (Fn "SExec" cmd)  = Exec Silent $ list str cmd
+  extractAction (Un "Msg" value)  = FMsg value
 
 -- * Content ******************************************************************
+
+keyval :: JSValue -> Key
+keyval (Un "Char" (S [c]))    = KeyChar c
+keyval (Un "Ctrl" (S [c]))    = KeyChar c
+keyval (S  "Enter")           = KeyEnter
+keyval (S  "Backspace")       = KeyBackspace
+keyval (S  "Tab")             = KeyTab
+keyval (S  "BackTab")         = KeyBackTab
+keyval (S  "Escape")          = KeyEscape
+keyval (S  "Delete")          = KeyDelete
+keyval (S  "Up")              = KeyUp
+keyval (S  "Down")            = KeyDown
+keyval (S  "Left")            = KeyLeft
+keyval (S  "Right")           = KeyRight
+keyval (S  "PageUp")          = KeyPageUp
+keyval (S  "PageDown")        = KeyPageDown
+keyval (S  "Home")            = KeyHome
+keyval (S  "End")             = KeyEnd
+keyval (Un "Special" (S seq)) = KeySpecial seq
 
 treeval :: JSValue -> Tree
 treeval (Fn "leaf"   [S name])          = leaf name
