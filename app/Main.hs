@@ -415,6 +415,7 @@ decodeFrame encoded = case decodeStrict encoded of
 data Opts = Opts
   { hIn :: Handle
   , hOut :: Handle
+  , debug :: Bool
   }
 
 -- | Display frames as they come in, don't respond events
@@ -461,25 +462,27 @@ ainit = AppState
   { frame   = text "Initial Frame"
   , lastMsg = JSNull
   , lastKey = Nothing
-  , logs = []
+  , logs    = []
   }
+
+aRender :: Bool -> AppState -> View AppAction
+aRender False state = state.frame
+aRender True state = row [
+  box "App State" [state.frame],
+    vstack [
+      text $ encode $ state.lastMsg,
+        display $ state.lastKey,
+        vstack $ text <$> state.logs
+      ]
+  ]
 
 app :: Opts -> LayoutzApp AppState AppAction
 app options = LayoutzApp {
   appInit   = (ainit, cmdTask readFrame),
   appUpdate = aUpdate,
   appSubscriptions = const $ subKeyPress $ Just . AKey,
-  appView = aRender
+  appView = aRender options.debug
 } where
-    aRender state = row [
-      box "App State" [state.frame],
-      vstack [
-          text $ encode $ state.lastMsg,
-          display $ state.lastKey,
-          vstack $ text <$> state.logs
-        ]
-      ]
-
     aUpdate :: AppAction -> AppState -> (AppState, Cmd AppAction)
     aUpdate (Frame "")    st = (st, cmdQuit)
     aUpdate (Frame frame) st = (st {frame = decodeFrame frame}, cmdNone)
@@ -488,7 +491,6 @@ app options = LayoutzApp {
     aUpdate (AMsg ms)     st = (st {lastMsg = ms}, cmdWrite options.hOut $ encode ms)
     aUpdate (AKey k)      st = (st {lastKey = Just k}, cmdNone)
     aUpdate (Log k)       st = (st {logs = k : st.logs}, cmdNone)
-
 
     cmdWrite hdl str = cmdTask $ do
       hPutStrLn hdl str
@@ -586,7 +588,7 @@ withSubprocess (exe : args) = do
   hIn <- fdToHandle p_out_read
   hOut <- fdToHandle p_in_write
 
-  return $ Opts { hIn, hOut }
+  return $ Opts { hIn, hOut, debug = False }
 
   where
     setupChild :: Fd -> Fd -> IO ()
@@ -606,6 +608,9 @@ main = do
     ["oneshot"] -> do
       view <- hGetContents stdin
       putStrLn $ render $ decodeFrame @String view
+    ("app" : "-d" : cmd) -> do
+      options <- withSubprocess cmd
+      runApp $ app $ options {debug = True}
     ("app" : cmd) -> do
       options <- withSubprocess cmd
       runApp $ app options
