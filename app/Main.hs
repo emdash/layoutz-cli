@@ -47,10 +47,13 @@ import Control.Concurrent
 import Control.Concurrent.MVar
 import Control.Exception
 import Data.List
+import Data.Map(Map)
+import Data.Map qualified as Map
 import System.Environment
 import System.IO
 import System.Posix.Types
 import System.Posix.IO
+import System.Posix.Process
 
 -- * Pattern DSL to make this all a bit less tedious. *************************
 
@@ -141,7 +144,10 @@ grid f err         = error $ "Not Grid Shaped"
 --
 -- This is directed by the action parameter.
 class Action a where
-  fromJSON :: JSValue -> a
+  extractAction :: JSValue -> a
+
+instance Action String where
+  extractAction _ = error "Not Implemented"
 
 -- | For the Exec action, whether to handle control to the terminal.
 --
@@ -266,7 +272,7 @@ heatmapEval [A data', A rl, A cl] = HeatmapData
 --
 -- I could call it `render`, but this would collide with
 -- Layoutz.Render.
-eval :: JSValue -> View m
+eval :: Action m => JSValue -> View m
 eval (Un "text" (S val))           = text val
 eval (Fn "br" [])                  = br
 eval (Fn "vstack" elts)            = vstack    $ eval <$> elts
@@ -329,7 +335,14 @@ eval (Bn "wrap"        (I w) view) = wrap        w $ eval view
 
 -- onClick
 -- onScroll
--- onKey
+
+eval (Fn "onKey" [A keys, view]) = onKey (mapKeys keys) $ eval view
+  where
+    mapKeys :: Action m => [JSValue] -> Key -> Maybe m
+    mapKeys rawkeys key =
+      let keys = list (pair keyval extractAction) rawkeys
+      in lookup key keys
+
 -- button
 -- focusable
 -- focusStyle
@@ -387,7 +400,7 @@ eval (Fn "kittyRGBA" [A data', I w, I h, I c, I r])  = kittyRGBA (list int data'
 eval bad = banner [text "Not Implemented", text $ encode bad] & fg ColorRed
 
 -- | Decode json from text.
-decodeFrame :: String -> View m
+decodeFrame :: Action m => String -> View m
 decodeFrame encoded = case decodeStrict encoded of
   Ok frame -> eval frame
   Error err -> banner
@@ -419,6 +432,74 @@ dashboard options = LayoutzApp
     readFrame = cmdTask $ do
       result :: Either IOError String <- try $ hGetLine options.hIn
       return $ fromRight "" result
+
+-- * App Mode *****************************************************************
+
+data AppAction
+  = Frame String
+  | Quit
+  | Die String Int
+  | AKey Key
+  | AMsg JSValue
+  | Log String
+
+instance Action AppAction where
+  extractAction (S  "Quit")   = Quit
+  extractAction (Bn "Die" (S msg) (I status)) = Die msg status
+  extractAction (Un "Msg" value) = AMsg value
+  extractAction err = error "Invalid Action"
+
+data AppState = AppState
+  { frame   :: View AppAction
+  , lastMsg :: JSValue
+  , lastKey :: Maybe Key
+  , logs    :: [String]
+  }
+
+ainit :: AppState
+ainit = AppState
+  { frame   = text "Initial Frame"
+  , lastMsg = JSNull
+  , lastKey = Nothing
+  , logs = []
+  }
+
+app :: Opts -> LayoutzApp AppState AppAction
+app options = LayoutzApp {
+  appInit   = (ainit, cmdTask readFrame),
+  appUpdate = aUpdate,
+  appSubscriptions = const $ subKeyPress $ Just . AKey,
+  appView = aRender
+} where
+    aRender state = row [
+      box "App State" [state.frame],
+      vstack [
+          text $ encode $ state.lastMsg,
+          display $ state.lastKey,
+          vstack $ text <$> state.logs
+        ]
+      ]
+
+    aUpdate :: AppAction -> AppState -> (AppState, Cmd AppAction)
+    aUpdate (Frame "")    st = (st, cmdQuit)
+    aUpdate (Frame frame) st = (st {frame = decodeFrame frame}, cmdNone)
+    aUpdate Quit          st = (st, cmdQuit)
+    aUpdate (Die e s)     st = (st, cmdFire $ error e)
+    aUpdate (AMsg ms)     st = (st {lastMsg = ms}, cmdWrite options.hOut $ encode ms)
+    aUpdate (AKey k)      st = (st {lastKey = Just k}, cmdNone)
+    aUpdate (Log k)       st = (st {logs = k : st.logs}, cmdNone)
+
+
+    cmdWrite hdl str = cmdTask $ do
+      hPutStrLn hdl str
+      hFlush hdl
+      readFrame
+
+    readFrame = do
+      result :: Either IOError String <- try $ hGetLine options.hIn
+      case result of
+        Left  err   -> return $ Log $ show err
+        Right frame -> return $ Frame frame
 
 -- * Form Mode ****************************************************************
 
@@ -484,6 +565,36 @@ withCtty = do
 
   return $ Opts { hIn = hIn, hOut = hOut }
 
+withSubprocess :: [String] -> IO Opts
+withSubprocess (exe : args) = do
+  -- get file descriptor to controlling terminal
+  -- tty <- openFd "/dev/tty" ReadWrite defaultFileFlags
+  --
+  -- -- point stdin / out at the ctty file descriptors. this is needed
+  -- -- because Layoutz does not yet offer any control over the file
+  -- -- descriptors used.
+  -- _ <- dupTo tty (fromInteger 0)
+  -- _ <- dupTo tty (fromInteger 1)
+
+  -- create pipe for subprocess
+  -- (p_in_read, p_in_write) <- createPipe
+
+  (p_out_read, p_out_write) <- createPipe
+  (p_in_read,  p_in_write)  <- createPipe
+
+  pid <- forkProcess $ setupChild p_in_read p_out_write
+  hIn <- fdToHandle p_out_read
+  hOut <- fdToHandle p_in_write
+
+  return $ Opts { hIn, hOut }
+
+  where
+    setupChild :: Fd -> Fd -> IO ()
+    setupChild stdin' stdout' = do
+      dupTo stdin' (fromInteger 0)
+      dupTo stdout' (fromInteger 1)
+      executeFile exe True args Nothing
+
 -- | In this mode, reads expressions from STDIN and renders each sequentially
 main :: IO ()
 main = do
@@ -494,5 +605,9 @@ main = do
       runApp $ dashboard options
     ["oneshot"] -> do
       view <- hGetContents stdin
-      putStrLn $ render $ decodeFrame view
+      putStrLn $ render $ decodeFrame @String view
+    ("app" : cmd) -> do
+      options <- withSubprocess cmd
+      runApp $ app options
+
     bad -> hPutStrLn stderr $ "Invalid args: " ++ Prelude.show args
