@@ -27,6 +27,7 @@
 -- (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 -- OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+{-# LANGUAGE OrPatterns #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
@@ -597,22 +598,45 @@ withSubprocess (exe : args) = do
       dupTo stdout' (fromInteger 1)
       executeFile exe True args Nothing
 
+pattern OptAlign :: String -> [String] -> [String]
+pattern OptAlign alignment rest <- (("-a" ; "--align") : alignment : rest)
+
+pattern OptInline :: [String] -> [String]
+pattern OptInline rest <- (("-i" ; "--inline") : rest)
+
+setAlign :: Options -> AppAlignment -> Options
+setAlign o a = o {optAlignment = a}
+
+setInline :: Options -> Bool -> Options
+setInline o i = o {optInline = i}
+
+parseOpts :: Options -> [String] -> (Options, [String])
+parseOpts o (OptAlign "center" rest) = parseOpts (setAlign  o AppAlignCenter) rest
+parseOpts o (OptAlign "left"   rest) = parseOpts (setAlign  o AppAlignLeft)   rest
+parseOpts o (OptAlign "right"  rest) = parseOpts (setAlign  o AppAlignRight)  rest
+parseOpts o (OptInline         rest) = parseOpts (setInline o True)           rest
+parseOpts o rest = (o, rest)
+
 -- | In this mode, reads expressions from STDIN and renders each sequentially
 main :: IO ()
 main = do
   args <- getArgs
-  case args of
+  let (globalOpts, cmd) = parseOpts defaultOptions args
+  case cmd of
     ["dashboard"] -> do
       options <- withCtty
-      runApp $ dashboard options
+      _ <- run globalOpts $ dashboard options
+      return ()
     ["oneshot"] -> do
       view <- hGetContents stdin
       putStrLn $ render $ decodeFrame @String view
+      return ()
     ("app" : "-d" : cmd) -> do
       options <- withSubprocess cmd
-      runApp $ app $ options {debug = True}
+      _ <- run globalOpts $ app $ options {debug = True}
+      return ()
     ("app" : cmd) -> do
       options <- withSubprocess cmd
-      runApp $ app options
-
+      _ <- run globalOpts $ app options
+      return ()
     bad -> hPutStrLn stderr $ "Invalid args: " ++ Prelude.show args
