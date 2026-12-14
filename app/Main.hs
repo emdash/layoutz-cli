@@ -616,8 +616,7 @@ setAlign o a = o {optAlignment = a}
 setInline :: Options -> Bool -> Options
 setInline o i = o {optInline = i}
 
--- | Parse Global App Options
---
+-- | Parse general layoutz options.
 parseOpts :: Options -> [String] -> (Options, [String])
 -- XXX IF you change, this update the readme!
 parseOpts o (OptAlign "center" rest) = parseOpts (setAlign  o AppAlignCenter) rest
@@ -626,7 +625,6 @@ parseOpts o (OptAlign "right"  rest) = parseOpts (setAlign  o AppAlignRight)  re
 parseOpts o (OptInline         rest) = parseOpts (setInline o True)           rest
 parseOpts o rest = (o, rest)
 
--- | In this mode, reads expressions from STDIN and renders each sequentially
 main :: IO ()
 main = do
   args <- getArgs
