@@ -14,8 +14,8 @@ declare renderpid
 function jqprog { cat <<EOF
     ["onKey",
      [
-       ["Enter",  ["Msg", "inc"]],
-       ["Delete", ["Msg", "dec"]]
+       ["Enter",  ["msg", "inc"]],
+       ["Delete", ["msg", "dec"]]
      ],
      ["row", ["text", "Count:"], ["text", "\(.)"]]
     ]
