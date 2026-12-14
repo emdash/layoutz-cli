@@ -43,24 +43,16 @@ import Text.JSON
 import Data.Either
 
 -- Stdlib
-import GHC.Num(integerToInt)
-import Control.Concurrent
-import Control.Concurrent.MVar
+
 import Control.Exception
-import Data.List
-import Data.Map(Map)
-import Data.Map qualified as Map
 import System.Environment
+import System.Exit
 import System.IO
 import System.Posix.Types
 import System.Posix.IO
 import System.Posix.Process
 
 -- * Pattern DSL to make this all a bit less tedious. *************************
-
--- | Shorthand for a null value
-pattern Null :: JSValue
-pattern Null <- JSNull
 
 -- | Shorthand match for an expected floating point number
 pattern F :: Double -> JSValue
@@ -70,13 +62,10 @@ pattern F x <- JSRational _ (fromRational -> x)
 pattern I :: Integral a => a -> JSValue
 pattern I x <- JSRational False (fromInteger . round -> x)
 
--- | Shorthand match for an arbitrary rational
-pattern R :: Rational -> JSValue
-pattern R x <- JSRational False x
-
--- | Shorthand match for expected boolean
-pattern B :: Bool -> JSValue
-pattern B b <- JSBool b
+-- XXX: I'm sure this will be needed but commented for now to suppress warning.
+-- -- | Shorthand match for expected boolean
+-- pattern B :: Bool -> JSValue
+-- pattern B b <- JSBool b
 
 -- | Shorthand match for expected string
 pattern S :: String -> JSValue
@@ -133,9 +122,9 @@ pair _ _ bad        = error $ "Not A Pair:" ++ encode bad
 
 -- | Try to extract a 2D grid of view from arbitrary JSON.
 grid :: (JSValue -> a) -> [JSValue] -> [[a]]
-grid f []          = []
-grid f (A row : t) = (f <$> row) : grid f t
-grid f err         = error $ "Not Grid Shaped"
+grid _ []           = []
+grid f (A row' : t) = (f <$> row') : grid f t
+grid _ _            = error $ "Not Grid Shaped"
 
 -- * Event Machinery **********************************************************
 
@@ -170,11 +159,13 @@ data FormAction
 
 -- | Parse
 instance Action FormAction where
-  extractAction (S "Accept")      = Accept
-  extractAction (S "Cancel")      = Cancel
-  extractAction (Fn "Exec" cmd)   = Exec Interactive $ list str cmd
-  extractAction (Fn "SExec" cmd)  = Exec Silent $ list str cmd
-  extractAction (Un "Msg" value)  = FMsg value
+  extractAction (S "Accept")       = Accept
+  extractAction (S "Cancel")       = Cancel
+  extractAction (Fn "Exec" cmd)    = Exec Interactive $ list str cmd
+  extractAction (Fn "SExec" cmd)   = Exec Silent $ list str cmd
+  extractAction (Un "Msg" value)   = FMsg value
+  extractAction (Un "Focus" (S v)) = Focus v
+  extractAction bad                = error $  "Bad Action" ++ encode bad
 
 -- * Content ******************************************************************
 
@@ -195,11 +186,12 @@ keyval (S  "PageUp")          = KeyPageUp
 keyval (S  "PageDown")        = KeyPageDown
 keyval (S  "Home")            = KeyHome
 keyval (S  "End")             = KeyEnd
-keyval (Un "Special" (S seq)) = KeySpecial seq
+keyval bad                    = error $ "Invalid Key: " ++ encode bad
 
 treeval :: JSValue -> Tree
 treeval (Fn "leaf"   [S name])          = leaf name
 treeval (Fn "branch" (S name : forest)) = branch name $ treeval <$> forest
+treeval bad                   = error $ "Not a Tree" ++ encode bad
 
 colorEval :: JSValue -> Color
 colorEval (S  "Default")              = ColorDefault
@@ -220,6 +212,7 @@ colorEval (S  "BrightCyan")           = ColorBrightCyan
 colorEval (S  "BrightWhite")          = ColorBrightWhite
 colorEval (Un "Full" (I n))           = ColorFull n
 colorEval (Fn "True" [I r, I g, I b]) = ColorTrue r g b
+colorEval bad                         = error $ "Invalid Color: " ++ encode bad
 
 borderEval :: JSValue -> Border
 borderEval (S  "Normal")         = BorderNormal
@@ -236,6 +229,7 @@ borderEval (S  "Markdown")       = BorderMarkdown
 borderEval (S  "None")           = BorderNone
 borderEval (Fn "Custom" [(S c), (S h), (S v)])
                                  = BorderCustom (T.pack c) (T.pack h) (T.pack v)
+borderEval bad                   = error $ "Invalid Border: " ++ encode bad
 
 spinnerEval :: String -> SpinnerStyle
 spinnerEval "Dots"   = SpinnerDots
@@ -246,28 +240,33 @@ spinnerEval "Earth"  = SpinnerEarth
 spinnerEval "Moon"   = SpinnerMoon
 spinnerEval "Grow"   = SpinnerGrow
 spinnerEval "Arrow"  = SpinnerArrow
-spinnerEval bad             = error $ "not a spinner: " ++ bad
+spinnerEval bad      = error $ "Invalid Spinner: " ++ encode bad
 
 sliceEval :: JSValue -> Slice
 sliceEval (A [F v, S l, color]) = Slice v l (colorEval color)
+sliceEval bad = error $ "Invalid Slice: " ++ encode bad
 
 barEval :: JSValue -> BarItem
 barEval (A [F v, S l, color]) = BarItem v l (colorEval color)
+barEval bad = error $ "Invalid Bar: " ++ encode bad
 
 barGroupEval :: JSValue -> StackedBarGroup
 barGroupEval (A [A items, S label]) = StackedBarGroup (barEval <$> items) label
+barGroupEval bad = error $ "Invalid BarGroup: " ++ encode bad
 
 seriesEval :: JSValue -> Series
 seriesEval (A [A data', S label, color]) = Series
   (pair float float <$> data')
   label
   (colorEval color)
+seriesEval bad = error $ "Invalid Series: " ++ encode bad
 
 heatmapEval :: [JSValue] -> HeatmapData
 heatmapEval [A data', A rl, A cl] = HeatmapData
   (grid float data')
   (list str rl)
   (list str cl)
+heatmapEval bad = error $ "Invalid Heatmap: " ++ encode bad
 
 -- | Evaluate JSON to a View.
 --
@@ -341,8 +340,8 @@ eval (Fn "onKey" [A keys, view]) = onKey (mapKeys keys) $ eval view
   where
     mapKeys :: Action m => [JSValue] -> Key -> Maybe m
     mapKeys rawkeys key =
-      let keys = list (pair keyval extractAction) rawkeys
-      in lookup key keys
+      let keys' = list (pair keyval extractAction) rawkeys
+      in lookup key keys';
 
 -- button
 -- focusable
@@ -380,6 +379,7 @@ eval (Un "sized" sizedView) = sized $ helper' sizedView
     helper' (Un "kittyImage"  (A d')) = kittyImage (list int d')
     helper' (Fn "kittyRGB" [A d', I pw, I ph]) = kittyRGB (list int d') pw ph
     helper' (Fn "kittyRGBA" [A d', I pw, I ph]) = kittyRGBA (list int d') pw ph
+    helper' bad = error $ "Not a sized view: " ++ encode bad
 
 eval (Fn "plotLine"       ((I w): (I h): data')) = plotLine        w h $ seriesEval   <$> data'
 eval (Fn "plotPie"        ((I w): (I h): data')) = plotPie         w h $ sliceEval    <$> data'
@@ -391,7 +391,7 @@ eval (Fn "plotHeatmap'" (I cw : data')) = plotHeatmap' cw $ heatmapEval $ data'
 
 -- ** Kitty graphics
 
-eval (Fn "kittyImage" [A data', I w, I c, I r]) = kittyImage (list int data') c r
+eval (Fn "kittyImage" [A data', I c, I r]) = kittyImage (list int data') c r
 eval (Fn "kittyRGB" [A data', I w, I h, I c, I r])   = kittyRGB (list int data') w h c r
 eval (Fn "kittyRGBA" [A data', I w, I h, I c, I r])  = kittyRGBA (list int data') w h c r
 
@@ -428,7 +428,7 @@ dashboard options = LayoutzApp
   , appView = decodeFrame
   }
   where
-    update "" _ = ("", cmdQuit)
+    update ""    _ = ("", cmdQuit)
     update frame _ = (frame, readFrame)
 
     readFrame = cmdTask $ do
@@ -440,7 +440,7 @@ dashboard options = LayoutzApp
 data AppAction
   = Frame String
   | Quit
-  | Die String Int
+  | Die String
   | AKey Key
   | AMsg JSValue
   | Log String
@@ -489,14 +489,14 @@ app options = LayoutzApp {
     aUpdate (Frame "")    st = (st, cmdQuit)
     aUpdate (Frame frame) st = (st {frame = decodeFrame frame}, cmdNone)
     aUpdate Quit          st = (st, cmdQuit)
-    aUpdate (Die e s)     st = (st, cmdFire $ error e)
+    aUpdate (Die e)       st = (st, cmdFire $ die e)
     aUpdate (AMsg ms)     st = (st {lastMsg = ms}, cmdWrite options.hOut $ encode ms)
     aUpdate (AKey k)      st = (st {lastKey = Just k}, cmdNone)
     aUpdate (Log k)       st = (st {logs = k : st.logs}, cmdNone)
 
-    cmdWrite hdl str = cmdTask $ do
-      hPutStrLn hdl str
-      hFlush hdl
+    cmdWrite h s = cmdTask $ do
+      hPutStrLn h s
+      hFlush h
       readFrame
 
     readFrame = do
@@ -549,9 +549,6 @@ app options = LayoutzApp {
 
 -- * Mainloop *****************************************************************
 
-flags :: OpenFileFlags
-flags = defaultFileFlags
-
 withCtty :: IO Opts
 withCtty = do
   -- get file descriptor to controlling terminal
@@ -567,9 +564,10 @@ withCtty = do
   _ <- dupTo tty (fromInteger 0)
   _ <- dupTo tty (fromInteger 1)
 
-  return $ Opts { hIn = hIn, hOut = hOut }
+  return $ Opts { hIn = hIn, hOut = hOut, debug = False }
 
 withSubprocess :: [String] -> IO Opts
+withSubprocess [] = die "No Command to Execute"
 withSubprocess (exe : args) = do
   -- get file descriptor to controlling terminal
   -- tty <- openFd "/dev/tty" ReadWrite defaultFileFlags
@@ -586,7 +584,7 @@ withSubprocess (exe : args) = do
   (p_out_read, p_out_write) <- createPipe
   (p_in_read,  p_in_write)  <- createPipe
 
-  pid <- forkProcess $ setupChild p_in_read p_out_write
+  _ <- forkProcess $ setupChild p_in_read p_out_write
   hIn <- fdToHandle p_out_read
   hOut <- fdToHandle p_in_write
 
@@ -595,8 +593,8 @@ withSubprocess (exe : args) = do
   where
     setupChild :: Fd -> Fd -> IO ()
     setupChild stdin' stdout' = do
-      dupTo stdin' (fromInteger 0)
-      dupTo stdout' (fromInteger 1)
+      _ <- dupTo stdin' (fromInteger 0)
+      _ <- dupTo stdout' (fromInteger 1)
       executeFile exe True args Nothing
 
 pattern OptAlign :: String -> [String] -> [String]
@@ -611,7 +609,10 @@ setAlign o a = o {optAlignment = a}
 setInline :: Options -> Bool -> Options
 setInline o i = o {optInline = i}
 
+-- | Parse Global App Options
+--
 parseOpts :: Options -> [String] -> (Options, [String])
+-- XXX IF you change, this update the readme!
 parseOpts o (OptAlign "center" rest) = parseOpts (setAlign  o AppAlignCenter) rest
 parseOpts o (OptAlign "left"   rest) = parseOpts (setAlign  o AppAlignLeft)   rest
 parseOpts o (OptAlign "right"  rest) = parseOpts (setAlign  o AppAlignRight)  rest
@@ -623,6 +624,7 @@ main :: IO ()
 main = do
   args <- getArgs
   let (globalOpts, cmd) = parseOpts defaultOptions args
+  -- XXX IF you change command line arguments, update the readme!
   case cmd of
     ["dashboard"] -> do
       options <- withCtty
@@ -632,12 +634,12 @@ main = do
       view <- hGetContents stdin
       putStrLn $ render $ decodeFrame @String view
       return ()
-    ("app" : "-d" : cmd) -> do
-      options <- withSubprocess cmd
+    ("app" : "-d" : subproc) -> do
+      options <- withSubprocess subproc
       _ <- run globalOpts $ app $ options {debug = True}
       return ()
-    ("app" : cmd) -> do
-      options <- withSubprocess cmd
+    ("app" : subproc) -> do
+      options <- withSubprocess subproc
       _ <- run globalOpts $ app options
       return ()
-    bad -> hPutStrLn stderr $ "Invalid args: " ++ Prelude.show args
+    _ -> hPutStrLn stderr $ "Invalid args: " ++ Prelude.show args
