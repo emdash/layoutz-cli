@@ -71,6 +71,8 @@ access the terminal.
 
 ## Form Mode
 
+**NOT IMPLEMENTED!!**
+
 Usage: `layoutz [opts] form [-f <json file>]`
 
 Interprets JSON as a one-shot form to be displayed. In this mode
