@@ -101,7 +101,20 @@ On cancel, or on error, will print nothing and exit with 0.
 Like with `form` and `outside-in` mode, will use `/dev/tty` to take
 control of the terminal if `stdin` is not a tty.
 
-TBD
+| Prompt                                       | Notes                                                                                   |
+|----------------------------------------------|-----------------------------------------------------------------------------------------|
+| `input`                                      | Args same as for haskell lib.                                                           |
+| `confirm`                                    | Default argument is either `0`, `1` or either of the two given labels.                  |
+| `choose` [(`-m` \| `--many`) [`-l` *limit*]] | Items specified in pairs: first is the internal string, second is the displayed choice. |
+
+Other prompts are not implemented here -- see tools like `fzf` for more filtering and filechoosing.
+
+### Example
+
+```
+$ cabal run -- ask choose -m "Foo Chooser" foo Foo bar Bar baz Baz > save
+$ cat save
+```
 
 ## General Options
 

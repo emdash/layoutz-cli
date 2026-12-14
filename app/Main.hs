@@ -45,6 +45,7 @@ import Data.Either
 -- Stdlib
 
 import Control.Exception
+import Control.Monad(forM_)
 import System.Environment
 import System.Exit
 import System.IO
@@ -89,6 +90,12 @@ pattern Bn :: String -> JSValue -> JSValue -> JSValue
 pattern Bn fn a1 a2 <- Fn fn [a1, a2]
 
 -- * Helpers ******************************************************************
+
+-- | Collect pairs of strings into a list of pairs. Used for argument parsing.
+collectPairs :: [String] -> [(String, String)]
+collectPairs [] = []
+collectPairs [_] = error "Odd number of items!"
+collectPairs (v : l : items) = (v, l) : (collectPairs items)
 
 -- | Flipped ternary function application, swaps first and third arguments.
 infixl 8 <-->
@@ -642,4 +649,48 @@ main = do
       options <- withSubprocess subproc
       _ <- run globalOpts $ app options
       return ()
+    ["ask", "input",   prompt, placeHolder, initial] -> do
+      opts <- withCtty
+      ret <- askInput prompt placeHolder initial
+      hPutStrLn opts.hOut $ show $ ret
+    ["ask", "confirm", q, d, a, n] -> do
+      opts <- withCtty
+      ret <- askConfirm q (argBool d) a n
+      case ret of
+        True  -> hPutStrLn opts.hOut a
+        False -> hPutStrLn opts.hOut n
+      hClose opts.hOut
+      where
+        argBool "1" = True
+        argBool "0" = False
+        argBool x | x == a = True
+        argBool x | x == n = False
+        argBool bad = error $ "Could not interpret default: " ++ bad
+    ("ask" : "choose" : ("-m" ; "--many") : ("-l" ; "--limit") : l : prompt : rest) ->
+      let pairs = collectPairs rest
+      in do
+        opts <- withCtty
+        ret <- askChooseMany prompt pairs (read l) snd
+        case ret of
+          Nothing -> exitFailure
+          Just vs -> forM_ (fst <$> vs) $ hPutStrLn opts.hOut
+        hClose opts.hOut
+    ("ask" : "choose" : ("-m" ; "--many") : prompt : rest) ->
+      let pairs = collectPairs rest
+      in do
+        opts <- withCtty
+        ret <- askChooseMany prompt pairs 0 snd
+        case ret of
+          Nothing -> exitFailure
+          Just vs -> forM_ (fst <$> vs) $ hPutStrLn opts.hOut
+        hClose opts.hOut
+    ("ask" : "choose" : prompt : rest) ->
+      let pairs = collectPairs rest
+      in do
+        opts <- withCtty
+        ret <- askChoose prompt pairs snd
+        case ret of
+          Nothing -> exitFailure
+          Just v -> hPutStrLn opts.hOut $ fst v
+        hClose opts.hOut
     _ -> hPutStrLn stderr $ "Invalid args: " ++ Prelude.show args
