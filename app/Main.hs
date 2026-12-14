@@ -577,24 +577,24 @@ withSubprocess :: [String] -> IO Opts
 withSubprocess [] = die "No Command to Execute"
 withSubprocess (exe : args) = do
   -- get file descriptor to controlling terminal
-  -- tty <- openFd "/dev/tty" ReadWrite defaultFileFlags
-  --
-  -- -- point stdin / out at the ctty file descriptors. this is needed
-  -- -- because Layoutz does not yet offer any control over the file
-  -- -- descriptors used.
-  -- _ <- dupTo tty (fromInteger 0)
-  -- _ <- dupTo tty (fromInteger 1)
+  tty <- openFd "/dev/tty" ReadWrite defaultFileFlags
+
+  -- point stdin / out at the ctty file descriptors. this is needed
+  -- because Layoutz does not yet offer any control over the file
+  -- descriptors used.
+  _ <- dupTo tty (fromInteger 0)
+  _ <- dupTo tty (fromInteger 1)
 
   -- create pipe for subprocess
-  -- (p_in_read, p_in_write) <- createPipe
-
   (p_out_read, p_out_write) <- createPipe
   (p_in_read,  p_in_write)  <- createPipe
 
+  -- fork subprocess
   _ <- forkProcess $ setupChild p_in_read p_out_write
   hIn <- fdToHandle p_out_read
   hOut <- fdToHandle p_in_write
 
+  -- return handles to our end of the pipe
   return $ Opts { hIn, hOut, debug = False }
 
   where
