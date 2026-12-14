@@ -446,10 +446,11 @@ data AppAction
   | Log String
 
 instance Action AppAction where
-  extractAction (S  "Quit")   = Quit
-  extractAction (Bn "Die" (S msg) (I status)) = Die msg status
-  extractAction (Un "Msg" value) = AMsg value
-  extractAction err = error "Invalid Action"
+  extractAction (S  "quit")        = Quit
+  extractAction (Un "die" (S msg)) = Die msg
+  extractAction (Un "msg" value)   = AMsg value
+  extractAction (Un "log" (S msg)) = Log msg
+  extractAction bad = error $ "Invalid Action: " ++ encode bad
 
 data AppState = AppState
   { frame   :: View AppAction
