@@ -54,7 +54,7 @@ function free_memory {
           -nc \
           '["plotLine", 50, 5, [[inputs], "Free Memory", "Red"]]'
         sleep 0.25
-    done | layoutz dashboard
+    done | layoutz -a center dashboard
 }
 
 # Run the spinner example.
