@@ -32,37 +32,11 @@ Use `ctrl-c` (SIGINT) to exit the program.
 
 ### Example
 
-TBD
+`./test.sh free_memory`
 
-## Inside Out Mode
+## App Mode
 
-Usage: `layoutz inside-out [opts]`
-
-```
-                (/dev/tty) raw events
-                           |
-                           V
-(stdin) frame data --> [layoutz] --> (stdout) encoded events
-                           |
-                           V
-                 (/dev/tty) rendered frames
-```
-
-Like `dashboard` mode, in that `layoutz` is a child process, reading
-frames its stdin, but it also writes JSON-encoded events to its
-stdout.
-
-Your program is responsible for invoking `layoutz`, interpreting
-the events, and generating the next input frame.
-
-Since stdin / out are used for communication, this will open `/dev/tty`
-to get handles to the terminal.
-
-### Example
-
-TBD
-
-## Outside In Mode
+Usage: `layoutz [opts] app [-d | --debug] <command>`
 
 ```
 (stdin) raw input --> [layoutz] --> (stdout) rendered frames
@@ -72,12 +46,14 @@ TBD
                    [subprocess pipe]
 ```
 
+Like `dashboard` mode, in that `layoutz` communicates with your app as
+a separate process.
 
-Usage: `layoutz [opts] outside-in <command>`
+After processing options, `layoutz app` treats any remaining arguments
+as a *command* to invoke.
 
-This is the dual of `inside-out`: `layoutz` invokes *command* as the
-parent process, passing events and receiving decoded frames over the
-pipe to the child process.
+If you bind any keys in your view (via the `["onKey"...]`, such
+messages will be written back to your processe's stdin.
 
 If either stdin or stdout are ttys, then `layoutz` will use them
 directly. If they are not, then `layoutz` will open `/dev/tty` to
@@ -85,7 +61,13 @@ access the terminal.
 
 ### Example
 
-TBD
+`layoutz app examples/counter.sh`
+
+### Options
+
+| Option | Meaning           |
+|--------|-------------------|
+| `-d`   | Render Debug Info |
 
 ## Form Mode
 
@@ -121,15 +103,11 @@ TBD
 
 ## General Options
 
-| Option               | Description                                                           |
-|----------------------|-----------------------------------------------------------------------|
-| `--fullscreen`       | Run in fullscreen mode [the default]                                  |
-| `-w <w>x<h>`         | Run in windowed mode at current cursor position                       |
-| `-w <w>x<h>@<x>,<y>` | Run in windowed mode at given cursor position                         |
-| `-t`                 | Always open `/dev/tty` for rendering / input, regardless of mode.     |
-| `-i <path>`          | Stream frames from `<path>` instead stdin                             |
-| `-o <path>`          | Stream events to `<path>` instead of stdout                           |
-| `--title <title>`    | Set the application title -- this will set the terminal window title. |
+| Short | Long       | Arg                         | Description                                                           |
+|-------|------------|-----------------------------|-----------------------------------------------------------------------|
+| `-a`, | `--align`  | (`left`, `right`, `center`) | Controls global app alignment                                         |
+| `-i`, | `--inline` |                             | If given, app will render inline, rather than fullscreen.             |
+| `-t`  | `--title ` | *title*                     | Set the application title -- this will set the terminal window title. |
 
 ## Build
 
@@ -169,15 +147,40 @@ of the inner view, e.g:
 
 There is no `&` shorthand.
 
-### Events
+### Events (App Mode)
 
-This is not yet implemented or fully designed.
+`["onKey", [[<key>, <action>]...], <view>]`
 
-- `["onKey", <keymap>]`
-- `["onClick", <action>]`
+To handle user in a view, wrap it in `onKey`. When a key press is
+matched, `layoutz` will peform the given action.
 
-Where `<keymap>` is a dictionary of key -> action values. Unhandled
-keys are ignored.
+| Action               | Meaning                                                                                      |
+|----------------------|----------------------------------------------------------------------------------------------|
+| `"quit"`             | Quit the application, exit 0                                                                 |
+| `["die", <message>]` | Quit the application, exit nonzero.                                                          |
+| `["msg", <message>]` | Send the given messge back to your apps stdin. The message may be an arbitrary json subtree. |
+| `["log", <message>]` | Post a log message to the application. Only visible in when (`-d`) is given.                 |
+
+| Keys              | Arg    |
+|-------------------|--------|
+| `["Char", <chr>]` | *char* |
+| `["Ctrl", <chr>]` | *char* |
+| `"Enter"`         |        |
+| `"Backspace"`     |        |
+| `"Tab"`           |        |
+| `"BackTab"`       |        |
+| `"Escape"`        |        |
+| `"Delete"`        |        |
+| `"Up"`            |        |
+| `"Down"`          |        |
+| `"Left"`          |        |
+| `"Right"`         |        |
+| `"PageUp`         |        |
+| `"PageDown"`      |        |
+| `"Home"`          |        |
+| `"End"`           |        |
+
+###  Events (Form Mode)
 
 In "form mode", `layoutz` supplies reasonable default behavior,
 allowing binding to a limited set of actions, similar to what `fzf`
