@@ -176,24 +176,29 @@ matched, `layoutz` will peform the given action.
 | `["msg", <message>]` | Send the given messge back to your apps stdin. The message may be an arbitrary json subtree. |
 | `["log", <message>]` | Post a log message to the application. Only visible in when (`-d`) is given.                 |
 
-| Keys              | Arg    |
-|-------------------|--------|
-| `["Char", <chr>]` | *char* |
-| `["Ctrl", <chr>]` | *char* |
-| `"Enter"`         |        |
-| `"Backspace"`     |        |
-| `"Tab"`           |        |
-| `"BackTab"`       |        |
-| `"Escape"`        |        |
-| `"Delete"`        |        |
-| `"Up"`            |        |
-| `"Down"`          |        |
-| `"Left"`          |        |
-| `"Right"`         |        |
-| `"PageUp`         |        |
-| `"PageDown"`      |        |
-| `"Home"`          |        |
-| `"End"`           |        |
+| Keys                 | Arg                                | Example            |
+|----------------------|------------------------------------|--------------------|
+| `["Char", <chr>]`    | *char*                             | `["Char", "c"]`    |
+| `["Char", "$<var>"]` | non-empty string prefixed with `$` | `["Char", "$foo"]` |
+| `["Ctrl", <chr>]`    | *char*                             | `["Ctrl", "k"]`    |
+| `["Ctrl", "$<var>"]` | non-empty string prefixed with `$` | `["Ctrl", "$key"]` |
+| `"Enter"`            |                                    |                    |
+| `"Backspace"`        |                                    |                    |
+| `"Tab"`              |                                    |                    |
+| `"BackTab"`          |                                    |                    |
+| `"Escape"`           |                                    |                    |
+| `"Delete"`           |                                    |                    |
+| `"Up"`               |                                    |                    |
+| `"Down"`             |                                    |                    |
+| `"Left"`             |                                    |                    |
+| `"Right"`            |                                    |                    |
+| `"PageUp`            |                                    |                    |
+| `"PageDown"`         |                                    |                    |
+| `"Home"`             |                                    |                    |
+| `"End"`              |                                    |                    |
+
+When using the wildcard form of `Char` or `Ctrl`, the wildcard will be
+replaced in the action pattern, anywhere it appears.
 
 ###  Events (Form Mode)
 

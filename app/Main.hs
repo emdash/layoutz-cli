@@ -44,6 +44,7 @@ import Data.Either
 
 -- Stdlib
 
+import Control.Applicative
 import Control.Exception
 import Control.Monad(forM_)
 import System.Environment
@@ -141,10 +142,10 @@ grid _ _            = error $ "Not Grid Shaped"
 --
 -- This is directed by the action parameter.
 class Action a where
-  extractAction :: JSValue -> a
+  action :: JSValue -> a
 
 instance Action String where
-  extractAction _ = error "Not Implemented"
+  action _ = error "Not Implemented"
 
 -- | For the Exec action, whether to handle control to the terminal.
 --
@@ -166,34 +167,64 @@ data FormAction
 
 -- | Parse
 instance Action FormAction where
-  extractAction (S "Accept")       = Accept
-  extractAction (S "Cancel")       = Cancel
-  extractAction (Fn "Exec" cmd)    = Exec Interactive $ list str cmd
-  extractAction (Fn "SExec" cmd)   = Exec Silent $ list str cmd
-  extractAction (Un "Msg" value)   = FMsg value
-  extractAction (Un "Focus" (S v)) = Focus v
-  extractAction bad                = error $  "Bad Action" ++ encode bad
+  action (S "accept")       = Accept
+  action (S "cancel")       = Cancel
+  action (Fn "exec" cmd)    = Exec Interactive $ list str cmd
+  action (Fn "sexec" cmd)   = Exec Silent $ list str cmd
+  action (Un "msg" value)   = FMsg value
+  action (Un "focus" (S v)) = Focus v
+  action bad                = error $  "Bad Action" ++ encode bad
+
+-- * Key Matching *************************************************************
+
+type KeyMatch m = Key -> Maybe m
+
+-- | Matches exactly the given key.
+exactly :: Key -> m -> KeyMatch m
+exactly given msg received | given == received = Just msg
+exactly _     _   _                            = Nothing
+
+-- | Matches any Char key
+anyChar :: Action m => String -> JSValue -> KeyMatch m
+anyChar var arg (KeyChar c) = Just $ action $ subst var [c] arg
+anyChar _   _   _           = Nothing
+
+-- | Matches any Ctrl key
+anyCtrl :: Action m => String -> JSValue -> KeyMatch m
+anyCtrl var arg (KeyCtrl c) = Just $ action $ subst var [c] arg
+anyCtrl _   _   _           = Nothing
+
+-- | Replace strings matching `name` with `val`.
+subst :: String -> String -> JSValue -> JSValue
+subst name val orig = go orig
+  where
+    go (S s) | s == name = JSString (toJSString val)
+    go (A items)         = JSArray $ go <$> items
+    go (JSObject _)      = error $ "Not Implemented"
+    go x                 = x
+
+keyMatch :: Action m => JSValue -> KeyMatch m
+keyMatch (A [Un "Char" (S v@('$' : _ : _)), a]) = anyChar v a
+keyMatch (A [Un "Ctrl" (S v@('$' : _ : _)), a]) = anyCtrl v a
+keyMatch (A [Un "Char" (S [c]), a]) = exactly (KeyChar c)  $ action a
+keyMatch (A [Un "Ctrl" (S [c]), a]) = exactly (KeyCtrl c)  $ action a
+keyMatch (A [S "Enter",     a])     = exactly KeyEnter     $ action a
+keyMatch (A [S "Backspace", a])     = exactly KeyBackspace $ action a
+keyMatch (A [S "Tab",       a])     = exactly KeyTab       $ action a
+keyMatch (A [S "BackTab",   a])     = exactly KeyBackTab   $ action a
+keyMatch (A [S "Escape",    a])     = exactly KeyEscape    $ action a
+keyMatch (A [S "Delete",    a])     = exactly KeyDelete    $ action a
+keyMatch (A [S "Up",        a])     = exactly KeyUp        $ action a
+keyMatch (A [S "Down",      a])     = exactly KeyDown      $ action a
+keyMatch (A [S "Left",      a])     = exactly KeyLeft      $ action a
+keyMatch (A [S "Right",     a])     = exactly KeyRight     $ action a
+keyMatch (A [S "PageUp",    a])     = exactly KeyPageUp    $ action a
+keyMatch (A [S "PageDown",  a])     = exactly KeyPageDown  $ action a
+keyMatch (A [S "Home",      a])     = exactly KeyHome      $ action a
+keyMatch (A [S "End",       a])     = exactly KeyEnd       $ action a
+keyMatch bad                        = error $ "Invalid Key: " ++ encode bad
 
 -- * Content ******************************************************************
-
-keyval :: JSValue -> Key
-keyval (Un "Char" (S [c]))    = KeyChar c
-keyval (Un "Ctrl" (S [c]))    = KeyChar c
-keyval (S  "Enter")           = KeyEnter
-keyval (S  "Backspace")       = KeyBackspace
-keyval (S  "Tab")             = KeyTab
-keyval (S  "BackTab")         = KeyBackTab
-keyval (S  "Escape")          = KeyEscape
-keyval (S  "Delete")          = KeyDelete
-keyval (S  "Up")              = KeyUp
-keyval (S  "Down")            = KeyDown
-keyval (S  "Left")            = KeyLeft
-keyval (S  "Right")           = KeyRight
-keyval (S  "PageUp")          = KeyPageUp
-keyval (S  "PageDown")        = KeyPageDown
-keyval (S  "Home")            = KeyHome
-keyval (S  "End")             = KeyEnd
-keyval bad                    = error $ "Invalid Key: " ++ encode bad
 
 treeval :: JSValue -> Tree
 treeval (Fn "leaf"   [S name])          = leaf name
@@ -345,10 +376,8 @@ eval (Bn "wrap"        (I w) view) = wrap        w $ eval view
 
 eval (Fn "onKey" [A keys, view]) = onKey (mapKeys keys) $ eval view
   where
-    mapKeys :: Action m => [JSValue] -> Key -> Maybe m
-    mapKeys rawkeys key =
-      let keys' = list (pair keyval extractAction) rawkeys
-      in lookup key keys';
+    mapKeys :: Action m => [JSValue] -> KeyMatch m
+    mapKeys rawkeys key = foldl' (<|>) Nothing $ ((flip keyMatch) key) <$> rawkeys
 
 -- button
 -- focusable
@@ -409,7 +438,7 @@ eval bad = banner [text "Not Implemented", text $ encode bad] & fg ColorRed
 
 -- | Decode json from text.
 decodeFrame :: Action m => String -> View m
-decodeFrame encoded = case decodeStrict encoded of
+decodeFrame encoded = case decode encoded of
   Ok frame -> eval frame
   Error err -> banner
     [ text "Json Decode Error"
@@ -453,11 +482,11 @@ data AppAction
   | Log String
 
 instance Action AppAction where
-  extractAction (S  "quit")        = Quit
-  extractAction (Un "die" (S msg)) = Die msg
-  extractAction (Un "msg" value)   = AMsg value
-  extractAction (Un "log" (S msg)) = Log msg
-  extractAction bad = error $ "Invalid Action: " ++ encode bad
+  action (S  "quit")        = Quit
+  action (Un "die" (S msg)) = Die msg
+  action (Un "msg" value)   = AMsg value
+  action (Un "log" (S msg)) = Log msg
+  action bad = error $ "Invalid Action: " ++ encode bad
 
 data AppState = AppState
   { frame   :: View AppAction
@@ -628,7 +657,8 @@ parseOpts o rest = (o, rest)
 main :: IO ()
 main = do
   args <- getArgs
-  let (globalOpts, cmd) = parseOpts defaultOptions args
+  let globalOpts' = defaultOptions {optQuitKeys = [KeyCtrl 'd']}
+  let (globalOpts, cmd) = parseOpts globalOpts' args
   -- XXX IF you change command line arguments, update the readme!
   case cmd of
     ["dashboard"] -> do
