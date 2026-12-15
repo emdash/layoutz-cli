@@ -549,13 +549,6 @@ app options = LayoutzApp {
 
 -- MouseEvent(..)
 
--- ** Apps
-
--- Options(..)
--- defaultOptions
--- AppAlignment(..)
--- Key(..)
-
 -- ** Progress loaders ********************************************************
 
 -- LoaderStyle(..)
@@ -570,18 +563,6 @@ app options = LayoutzApp {
 -- loaderStyled
 -- loaderStream
 -- loaderStreamStyled
-
--- * Prompts ******************************************************************
-
--- askInput
--- askConfirm
--- askChoose
--- askChooseMany
--- askSpin
--- askWrite
--- askFilter
--- askFile
--- askPager
 
 -- * Mainloop *****************************************************************
 
