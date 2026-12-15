@@ -22,39 +22,41 @@ loadingTaskIdx = None
 isLoading = False
 
 def cursorIf(x):
-    if x:
-        return "_"
-    else:
-        return ""
+    if x: return "_"
+    else: return ""
 
 def text(s): return ["text", s]
 def vstack(*content): return ["vstack", *content]
-def box(title, *content):
-    return ["box", title, *content]
-def section(title, *content):
-    return ["section", title, *content]
+def box(title, *content): return ["box", title, *content]
+def section(title, *content): return ["section", title, *content]
 def br(): return ["br"]
 def fg(color, content): return ["fg", color, content]
 def ul(*items): return ["ul", *items]
 
 def taskEmoji(i):
-    global isLoading, loadingTaskIdx
     if i in completed:
-        return chr(0x2705)
+        # return chr(0x2705)
+        return chr(0x2611)
     elif isLoading and loadingTaskIdx == i:
         return chr(0x26a1)
     else:
-        return chr(0x1f4cb)
+        # XXX: unicode compat issues prevent this codepoint from working.
+        #
+        # This is caused by round-tripping though JSON, which uses
+        # surrogate pair encoding?. The issue only appears when `run`
+        # handles rendering. Using `--oneshot` works with
+        # `ensure_ascii=True`, but is still broken when `False`. Just
+        # in a different way.
+        #
+        # `ensure_ascii=False` is completely unusable in fullscreen
+        # mode.  return chr(0x1f4cb)
+        return chr(0x2610)
 
 def taskMarker(i):
-    global selected
-    if idx == selected:
-        return
-    else:
-        return "  "
+    if idx == selected: return
+    else: return "  "
 
 def renderTask(i, task):
-    global selected
     if i == selected:
         return fg("Cyan", text(f"► {taskEmoji(i)} {task[0]}"))
     else:
@@ -67,14 +69,13 @@ def taskManager():
     )
 
 def render():
-    global addingTask, isLoading, tasks, taskDurations, loadingTaskIdx
     if addingTask:
         return vstack(
             taskManager(),
             br(),
             box("Add New Task",
-                text(f"Task Name: {newTaskName} {cursorIf(newTaskDuration)}"),
-                text(f"Duration (steps): {newTaskDuration}{cursorIf(not newTaskDuration)}"),
+                text(f"Task Name: {newTaskName}{cursorIf(not newTaskDuration)}"),
+                text(f"Duration (steps): {newTaskDuration}{cursorIf(newTaskDuration)}"),
                 br(),
                 text("Type name (letters), then duration (digits)"),
                 text("Enter/Tab to add, ESC to cancel")
@@ -84,7 +85,11 @@ def render():
         task = tasks[loadingTaskIdx]
         taskName = task[0]
         duration = task[1]
-        progress = int(loadProgress) / duration
+        try:
+            progress = int(loadProgress) / duration
+        except ValueError:
+            progress = 0
+
         return vstack(
             taskManager(),
             br(),
@@ -118,30 +123,38 @@ def render():
         )
 
 def handlers(content):
-    global isLoading
-    if isLoading:
+    if addingTask:
         handlers = [
             ["Enter",        ["msg", "confirmTask"]],
             ["Tab",          ["msg", "confirmTask"]],
             ["Escape",       ["msg", "cancelAdd"]],
             ["Backspace",    ["msg", "deleteChar"]],
-            # ["$Char",        ["msg", ["typeChar", "$"]]],
+            [["Char", "$c"], ["msg", ["typeChar", "$c"]]],
+        ]
+    elif isLoading:
+        handlers = [
+            ["Escape",       ["msg", "cancelLoading"]],
+            # We don't have a way to get animation updates. For now,
+            # the user can just mash the keyboard to simulate this.
+            [["Char", "$_"], ["msg", "advance"]],
         ]
     else:
         handlers = [
             ["Up",          ["msg", "moveUp"]],
             ["Down",        ["msg", "moveDown"]],
             ["Enter",       ["msg", "startTask"]],
-            ["a",           ["msg", "addTask"]],
-            ["A",           ["msg", "addTask"]]
+            [["Char", "a"], ["msg", "toggleAdd"]],
+            [["Char", "A"], ["msg", "toggleAdd"]],
+            ["Escape",      "quit"]
         ]
     return ["onKey", handlers, content]
 
 def present():
-    json.dump(handlers(render()), sys.stdout)
+    json.dump(handlers(render()), sys.stdout, ensure_ascii=True)
     sys.stdout.write('\n')
     sys.stdout.flush()
 
+# Main loop: Update state in respond to messages received on stdin.
 present()
 for line in sys.stdin:
     cmd = json.loads(line)
@@ -155,13 +168,17 @@ for line in sys.stdin:
         case "startTask":
             if not any((addingTask, isLoading, selected in completed)):
                 isLoading = True
-                loadProgress = True
+                loadProgress = 0
                 loadingTaskIdx = selected
                 spinFrame = 0
                 addingTask = False
+                newTaskName = ""
+        case "cancelLoading":
+            isLoading = False
+            loadProgress = 0
         case "advance":
             newProgress = loadProgress + 1
-            duration = task[selected][1]
+            duration = tasks[selected][1]
             if newProgress >= duration:
                 isLoading = False
                 loadProgress = 0
@@ -180,14 +197,11 @@ for line in sys.stdin:
             newTaskDuration = None
             isLoading = False
         case ["typeChar", c]:
-            newTaskName += c
-        case ["typeDigit", d]:
-            newTaskDuration += d
+            if c.isdigit(): newTaskDuration += c
+            else: newTaskName += c
         case "deleteChar":
-            if newTaskDuration:
-                newTaskDuration = ""
-            elif newTaskName:
-                newTaskName = ""
+            if newTaskDuration: newTaskDuration = ""
+            elif newTaskName: newTaskName = ""
         case "confirmTask":
             tasks.append((newTaskName, newTaskDuration))
             addingTask = False
