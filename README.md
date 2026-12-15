@@ -15,6 +15,8 @@ and / or how much detail feels appropriate.
 
 **Note: this is work in progress, much of this is not implemented yet.**
 
+See [Build Notes](#buildnotes)
+
 ## Dashboard Mode
 
 Usage: `layoutz dashboard [opts]`
@@ -197,10 +199,19 @@ matched, `layoutz` will peform the given action.
 | `"Home"`             |                                    |                    |
 | `"End"`              |                                    |                    |
 
-When using the wildcard form of `Char` or `Ctrl`, the wildcard will be
-replaced in the action pattern, anywhere it appears.
+When using the wildcard form of `Char` or `Ctrl`, the wildcard will be replaced
+in the action pattern, anywhere it appears.
+
+Example:
+
+`["onKey", [["Char", "$c"], ["msg", ["omg", "$c"]]], ...]`
+
+If the user were to press 'x', then the message received by the application
+would be `["omg", "x"]`.
 
 ###  Events (Form Mode)
+
+**This is Not Implemented Yet!"**
 
 In "form mode", `layoutz` supplies reasonable default behavior,
 allowing binding to a limited set of actions, similar to what `fzf`
@@ -216,9 +227,6 @@ provides:
 - `toggle-select`
 - `message`
 
-In "inside-out/outside-in" mode, the only the `message` action is allowed.
-- `message(...)`
-
 Whereas inside-out/outside-in mode will accept user-supplied messages,
 which will get printed to the output. It is up to the client program
 to interpret the events, update its state, and produce the next frame
@@ -227,3 +235,37 @@ in response.
 ### Error Handling
 
 TBD
+
+## Build Notes <a name="buildnotes"></a>
+
+Using GHC2024 as the langauge standard, so this requires a pretty
+recent GHC. I'm open to changing this upon request, but this was my
+excuse to get a modern GHC toolchain set up.
+
+```
+cabal build
+```
+
+To run a demo from the source dir:
+
+```
+cabal run -- app examples/counter.sh
+```
+
+To explore inline mode:
+
+```
+cabal run -- -i app examples/counter.sh
+```
+
+Try running an app in debug mode.
+
+```
+cabal run -- app -d examples/tasklist.py
+```
+
+To install as an app:
+
+```
+cabal install
+```
